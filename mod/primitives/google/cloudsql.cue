@@ -141,6 +141,8 @@ import T "github.com/medulla-sh/cuet"
 					user_labels: in.labels
 				}
 
+				// Allow output policies to supply flags when the caller omits them.
+				database_flags?: [...{name: string, value: string}]
 				if len(in.databaseFlags) > 0 {
 					database_flags: [
 						for flagName, flagValue in in.databaseFlags {
