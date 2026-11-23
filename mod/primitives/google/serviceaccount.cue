@@ -2,6 +2,30 @@ package google
 
 import T "github.com/medulla-sh/cuet"
 
+#ServiceAccountAccessToken: {
+	in: {
+		name:                 string & !=""
+		targetServiceAccount: string & !=""
+		scopes: [string & !="", ...(string & !="")]
+		lifetime?: string & !=""
+		delegates: [...(string & !="")]
+	}
+
+	ref: "ephemeral.google_service_account_access_token.\(in.name)"
+	out: T.#TerraformInput & {
+		ephemeral: google_service_account_access_token: (in.name): {
+			target_service_account: in.targetServiceAccount
+			scopes:                 in.scopes
+			if in.lifetime != _|_ {
+				lifetime: in.lifetime
+			}
+			if len(in.delegates) > 0 {
+				delegates: in.delegates
+			}
+		}
+	}
+}
+
 #ServiceAccount: {
 	in: {
 		#import?: string
