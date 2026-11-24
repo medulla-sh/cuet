@@ -14,6 +14,55 @@ import (
 	enabled:     _ | *true
 }
 
+#ZoneCustomFirewall: {
+	in: {
+		#import?: string
+		#history?: [...T.#TerraformResourceHistoryEntry]
+		name:   string & !=""
+		zoneId: string & !=""
+		zone:   string & !=""
+		// Use a Terraform expression when rules are driven by Terraform inputs.
+		rules: [...#ZoneCustomFirewallRule] | (string & =~#"(?s)^\$\{.+\}$"#)
+	}
+
+	ref: "cloudflare_ruleset.\(in.name)"
+	out: T.#TerraformInput & {
+		resource: cloudflare_ruleset: (in.name): {
+			if in.#import != _|_ {
+				#import: in.#import
+			}
+			if in.#history != _|_ {
+				#history: in.#history
+			}
+			zone_id:     in.zoneId
+			name:        in.name
+			description: "Custom firewall rules for \(in.zone)"
+			kind:        "zone"
+			phase:       "http_request_firewall_custom"
+			if (in.rules & string) != _|_ {
+				rules: in.rules
+			}
+			if (in.rules & [...#ZoneCustomFirewallRule]) != _|_ {
+				let refs = {for rule in in.rules {(rule.ref): true}}
+				if len(refs) != len(in.rules) {
+					_|_("custom firewall rule refs must be unique")
+				}
+				rules: [for rule in in.rules {
+					ref:         rule.ref
+					description: rule.description
+					expression:  rule.expression
+					action: [
+						if rule.action == "js-challenge" {"js_challenge"},
+						if rule.action == "managed-challenge" {"managed_challenge"},
+						if rule.action != "js-challenge" && rule.action != "managed-challenge" {rule.action},
+					][0]
+					enabled: rule.enabled
+				}]
+			}
+		}
+	}
+}
+
 #Zone: {
 	in: {
 		#imports: {
@@ -46,11 +95,21 @@ import (
 		}
 	}
 
+	let firewall = #ZoneCustomFirewall & {"in": {
+		name:   "\(in.name)-custom-firewall"
+		zone:   in.zone
+		zoneId: "${\(refs.zone).id}"
+		rules:  in.customFirewallRules
+		if in.#imports.customFirewall != _|_ {
+			#import: in.#imports.customFirewall
+		}
+	}}
+
 	refs: {
 		zone:          "cloudflare_zone.\(in.name)"
 		minTlsVersion: "cloudflare_zone_setting.\(in.name)-min-tls-version"
 		if len(in.customFirewallRules) > 0 {
-			customFirewall: "cloudflare_ruleset.\(in.name)-custom-firewall"
+			customFirewall: firewall.ref
 		}
 	}
 
@@ -67,28 +126,7 @@ import (
 		}
 
 		if len(in.customFirewallRules) > 0 {
-			resource: cloudflare_ruleset: "\(in.name)-custom-firewall": {
-				if in.#imports.customFirewall != _|_ {
-					#import: in.#imports.customFirewall
-				}
-
-				zone_id:     "${\(refs.zone).id}"
-				name:        "\(in.name)-custom-firewall"
-				description: "Custom firewall rules for \(in.zone)"
-				kind:        "zone"
-				phase:       "http_request_firewall_custom"
-				rules: [for rule in in.customFirewallRules {
-					ref:         rule.ref
-					description: rule.description
-					expression:  rule.expression
-					action: [
-						if rule.action == "js-challenge" {"js_challenge"},
-						if rule.action == "managed-challenge" {"managed_challenge"},
-						if rule.action != "js-challenge" && rule.action != "managed-challenge" {rule.action},
-					][0]
-					enabled: rule.enabled
-				}]
-			}
+			firewall.out
 		}
 
 		resource: cloudflare_zone_setting: "\(in.name)-min-tls-version": {

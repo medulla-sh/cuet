@@ -92,3 +92,18 @@ package cloudflare
 }
 
 zoneResult: [for _, test in #ZoneTests {test.assert & true}]
+
+standaloneFirewallResult: {
+	let firewall = #ZoneCustomFirewall & {in: {
+		name:   "example-com-custom-firewall"
+		zone:   "example.com"
+		zoneId: "${data.terraform_remote_state.dns.outputs.zone_id}"
+		rules:  "${values(local.rules)}"
+		#history: [{module: "infra/cloudflare/dns"}]
+	}}
+	let ruleset = firewall.out.resource.cloudflare_ruleset["example-com-custom-firewall"]
+
+	noZoneResource:   (firewall.out.resource.cloudflare_zone == _|_) & true
+	rulesPassthrough: ruleset.rules & "${values(local.rules)}"
+	historyPassthrough: ruleset.#history & [{module: "infra/cloudflare/dns"}]
+}
