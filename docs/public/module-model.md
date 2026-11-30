@@ -68,6 +68,17 @@ infra: in: {
 }
 ```
 
+## Non-blocking infrastructure checks
+
+Terraform `check` blocks pass through the input graph. A check can contain a
+scoped data source assembled from a primitive's `out.data`; the framework
+discovers its provider and renders provider aliases and `#dependsOn` metadata
+just as it does for top-level data sources.
+
+Scoped data sources run at the end of plan/apply, after managed changes. Failed
+assertions and scoped lookup failures produce warnings rather than blocking
+operations. Do not treat them as security enforcement or as successful audits.
+
 ## Explicit resource dependencies
 
 Use `#dependsOn` when a prerequisite is not captured by an attribute reference,

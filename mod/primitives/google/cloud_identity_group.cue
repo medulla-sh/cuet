@@ -11,6 +11,28 @@ import (
 
 #CloudIdentityMembershipRole: "member" | "manager" | "owner"
 
+#CloudIdentityGroupMemberships: {
+	in: {
+		name:            string & =~"^[A-Za-z_][A-Za-z0-9_-]*$"
+		group:           string & !=""
+		#providerAlias?: string
+		#dependsOn?:     [...string]
+	}
+
+	ref: "data.google_cloud_identity_group_memberships.\(in.name)"
+	out: T.#TerraformInput & {
+		data: google_cloud_identity_group_memberships: (in.name): {
+			group: in.group
+			if in.#providerAlias != _|_ {
+				#providerAlias: in.#providerAlias
+			}
+			if in.#dependsOn != _|_ {
+				#dependsOn: in.#dependsOn
+			}
+		}
+	}
+}
+
 #CloudIdentityGroup: {
 	in: {
 		#providerAlias?: string
@@ -40,6 +62,7 @@ import (
 			role: #CloudIdentityMembershipRole
 			role: _ | *"member"
 		}
+
 	}
 	let providerAlias = *in.#providerAlias | "default"
 	let organization = #Organization & {

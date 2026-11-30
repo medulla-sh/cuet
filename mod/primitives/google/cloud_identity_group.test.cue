@@ -121,6 +121,23 @@ package google
 		assert: input.refs.group == "google_cloud_identity_group.operations"
 		assert: input.out.resource.google_cloud_identity_group.operations.group_key == [{id: "operations@example.com"}]
 	}
+
 }
 
 cloudIdentityGroupResult: [for _, test in #CloudIdentityGroupTests {test.assert & true}]
+
+let membershipLookup = #CloudIdentityGroupMemberships & {
+	in: {
+		name:           "existing"
+		group:          "groups/0123456789"
+		#providerAlias: "directory"
+	}
+}
+
+cloudIdentityGroupMembershipsResult: [
+	(membershipLookup.ref == "data.google_cloud_identity_group_memberships.existing") & true,
+	(membershipLookup.out.data.google_cloud_identity_group_memberships.existing == {
+		#providerAlias: "directory"
+		group:          "groups/0123456789"
+	}) & true,
+]

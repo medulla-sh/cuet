@@ -23,6 +23,22 @@ package cuet
 	address: string
 }
 
+#TerraformData: [string]: [string]: {
+	#dependsOn?: [...string]
+	...
+}
+
+#TerraformAssert: {
+	condition:     bool | string
+	error_message: string
+}
+
+#TerraformCheck: {
+	data?:  #TerraformData
+	assert: [...#TerraformAssert]
+	assert: [_, ...]
+}
+
 #TerraformInput: {
 	#module: string
 	#backendConfigs: [string]: [string]: {...}
@@ -42,10 +58,7 @@ package cuet
 		...
 	}
 
-	data?: [string]: [string]: {
-		#dependsOn?: [...string]
-		...
-	}
+	data?: #TerraformData
 	ephemeral?: [string]: [string]: {
 		#dependsOn?: [...string]
 		...
@@ -65,6 +78,7 @@ package cuet
 	}
 
 	locals?: [string]: _
+	check?: [string]:  #TerraformCheck
 }
 
 #TerraformOutput: {
@@ -105,6 +119,7 @@ package cuet
 	}
 
 	locals?: [string]: _
+	check?: [string]:  #TerraformCheck
 
 	import?: [...{
 		to: string

@@ -288,42 +288,55 @@ _#RenderTerraformInput: {
 		if len(*in.variable | {}) > 0 {variable: in.variable}
 		if len(*in.locals | {}) > 0 {locals: in.locals}
 		if len(*in.output | {}) > 0 {output: in.output}
+		for name, block in (*in.check | {}) {
+			check: (name): {
+				assert: block.assert
+				if block.data != _|_ {
+					data: (_#RenderProviderBlocks & {"in": block.data}).out
+				}
+			}
+		}
 
 		for blockType in ["resource", "data", "ephemeral"]
 		if in[blockType] != _|_
 		if len(in[blockType]) > 0 {
-			(blockType): {
-				for sourceName, blocks in in[blockType]
-				for blockName, block in blocks {
-					let providerName = [
-						if block.#provider != _|_ {block.#provider},
-						strings.SplitN(sourceName, "_", 2)[0],
-					][0]
-					(sourceName): (blockName): {
-						if block.#dependsOn == _|_ {
-							block
-						}
-						if block.#dependsOn != _|_ {
-							// Rebuild the block so existing Terraform dependencies can be
-							// combined rather than unified positionally as CUE lists.
-							for key, value in block if key != "depends_on" {
-								(key): value
-							}
-							let dependencies = {
-								for ref in block.#dependsOn {(ref): true}
-								for ref in (*block.depends_on | []) {(ref): true}
-							}
-							if len(dependencies) > 0 || block.depends_on != _|_ {
-								depends_on: list.Sort([for ref, _ in dependencies {ref}], list.Ascending)
-							}
-						}
-						if block.#provider != _|_ || block.#providerAlias != _|_ {
-							"provider": [
-								if block.#providerAlias != _|_ {"\(providerName).\(block.#providerAlias)"},
-								providerName,
-							][0]
-						}
+			(blockType): (_#RenderProviderBlocks & {"in": in[blockType]}).out
+		}
+	}
+}
+
+_#RenderProviderBlocks: {
+	in: [string]: [string]: {...}
+	out: {
+		for sourceName, blocks in in
+		for blockName, block in blocks {
+			let providerName = [
+				if block.#provider != _|_ {block.#provider},
+				strings.SplitN(sourceName, "_", 2)[0],
+			][0]
+			(sourceName): (blockName): {
+				if block.#dependsOn == _|_ {
+					block
+				}
+				if block.#dependsOn != _|_ {
+					// Rebuild the block so existing Terraform dependencies can be
+					// combined rather than unified positionally as CUE lists.
+					for key, value in block if key != "depends_on" {
+						(key): value
 					}
+					let dependencies = {
+						for ref in block.#dependsOn {(ref): true}
+						for ref in (*block.depends_on | []) {(ref): true}
+					}
+					if len(dependencies) > 0 || block.depends_on != _|_ {
+						depends_on: list.Sort([for ref, _ in dependencies {ref}], list.Ascending)
+					}
+				}
+				if block.#provider != _|_ || block.#providerAlias != _|_ {
+					"provider": [
+						if block.#providerAlias != _|_ {"\(providerName).\(block.#providerAlias)"},
+						providerName,
+					][0]
 				}
 			}
 		}
@@ -451,6 +464,7 @@ _#GenerateProviders: {
 				if in.resource != _|_ {in.resource},
 				if in.data != _|_ {in.data},
 				if in.ephemeral != _|_ {in.ephemeral},
+				for _, check in (*in.check | {}) if check.data != _|_ {check.data},
 			]
 			for sourceName, blocks in source
 			for _, block in blocks {

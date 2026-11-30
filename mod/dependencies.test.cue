@@ -49,3 +49,20 @@ dependencyResults: [
 		(json.Unmarshal(json.Marshal(rendered[blockType].google_service_account.example)) == test.expected) & true
 	},
 ]
+
+checkDependencyResults: [
+	for _, test in #DependencyTests {
+		let rendered = (_#RenderTerraformInput & {
+			in: {
+				check: membership: {
+					data: google_cloud_identity_group_memberships: example: test.block
+					assert: [{
+						condition:     "${length(data.google_cloud_identity_group_memberships.example.memberships) == 0}"
+						error_message: "Review group membership."
+					}]
+				}
+			}
+		}).out
+		(json.Unmarshal(json.Marshal(rendered.check.membership.data.google_cloud_identity_group_memberships.example)) == test.expected) & true
+	},
+]
