@@ -92,9 +92,9 @@ import (
 	in: {
 		#import?: string
 
-		name: string
+		name:  string
 		ports: [string, ...string]
-		tags: [...string]
+		tags:  [...string]
 
 		description: string
 		description: _ | *""

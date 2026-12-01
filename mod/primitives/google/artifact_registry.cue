@@ -9,12 +9,12 @@ import (
 
 #ArtifactRegistryFormat:
 	"DOCKER" |
-	"MAVEN" |
-	"NPM" |
-	"APT" |
-	"YUM" |
-	"GO" |
-	"KFP"
+		"MAVEN" |
+		"NPM" |
+		"APT" |
+		"YUM" |
+		"GO" |
+		"KFP"
 
 #ArtifactRegistry: {
 	in: {

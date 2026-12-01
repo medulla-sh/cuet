@@ -6,11 +6,13 @@ import "encoding/yaml"
 
 #PipelineTests: {
 	"defaults": {
-		input: #Pipeline & {in: {
-			name:       "oakmont-ci"
-			repository: "git@github.com:oakmont-health/oakmont.git"
-			clusterId:  "${buildkite_cluster.validation.id}"
-		}}
+		input: #Pipeline & {
+			in: {
+				name:       "oakmont-ci"
+				repository: "git@github.com:oakmont-health/oakmont.git"
+				clusterId:  "${buildkite_cluster.validation.id}"
+			}
+		}
 
 		assert: input.ref == "buildkite_pipeline.oakmont-ci"
 		assert: input.out.resource.buildkite_pipeline["oakmont-ci"] == {
@@ -21,37 +23,39 @@ import "encoding/yaml"
 			archived:                   false
 			cancel_intermediate_builds: false
 			skip_intermediate_builds:   false
-			tags: []
-			visibility: "PRIVATE"
+			tags:                       []
+			visibility:                 "PRIVATE"
 		}
 	}
 
 	"pull requests": {
-		input: #Pipeline & {in: {
-			#import:                              "UGlwZWxpbmUtLS1vYWttb250LWNp"
-			name:                                 "oakmont-ci"
-			displayName:                          "Oakmont CI"
-			repository:                           "git@github.com:oakmont-health/oakmont.git"
-			clusterId:                            "${buildkite_cluster.validation.id}"
-			defaultTeamId:                        "${data.buildkite_team.owners.id}"
-			defaultBranch:                        "main"
-			cancelIntermediateBuilds:             true
-			cancelIntermediateBuildsBranchFilter: "!main"
-			definition: steps: [{command: "just check"}]
-			providerSettings: {
-				triggerMode:                             "code"
-				buildBranches:                           false
-				buildTags:                               false
-				buildPullRequests:                       true
-				buildPullRequestForks:                   false
-				buildPullRequestMergeCommits:            true
-				buildPullRequestReadyForReview:          true
-				skipPullRequestBuildsForExistingCommits: true
-				publishCommitStatus:                     true
-				publishCommitStatusPerStep:              false
-				separatePullRequestStatuses:             true
+		input: #Pipeline & {
+			in: {
+				#import:                              "UGlwZWxpbmUtLS1vYWttb250LWNp"
+				name:                                 "oakmont-ci"
+				displayName:                          "Oakmont CI"
+				repository:                           "git@github.com:oakmont-health/oakmont.git"
+				clusterId:                            "${buildkite_cluster.validation.id}"
+				defaultTeamId:                        "${data.buildkite_team.owners.id}"
+				defaultBranch:                        "main"
+				cancelIntermediateBuilds:             true
+				cancelIntermediateBuildsBranchFilter: "!main"
+				definition: steps: [{command: "just check"}]
+				providerSettings: {
+					triggerMode:                             "code"
+					buildBranches:                           false
+					buildTags:                               false
+					buildPullRequests:                       true
+					buildPullRequestForks:                   false
+					buildPullRequestMergeCommits:            true
+					buildPullRequestReadyForReview:          true
+					skipPullRequestBuildsForExistingCommits: true
+					publishCommitStatus:                     true
+					publishCommitStatusPerStep:              false
+					separatePullRequestStatuses:             true
+				}
 			}
-		}}
+		}
 
 		assert: input.out.resource.buildkite_pipeline["oakmont-ci"].#import == "UGlwZWxpbmUtLS1vYWttb250LWNp"
 		assert: input.out.resource.buildkite_pipeline["oakmont-ci"].name == "Oakmont CI"
@@ -76,29 +80,31 @@ import "encoding/yaml"
 	}
 
 	"pipeline definition": {
-		input: #Pipeline & {in: {
-			name:       "schema"
-			repository: "git@github.com:oakmont-health/oakmont.git"
-			clusterId:  "${buildkite_cluster.validation.id}"
-			definition: {
-				env: CI: "true"
-				steps: [
-					{block: "Approve", key: "approval"},
-					{
-						input: "Release details"
-						key:   "release-details"
-						fields: [{text: "Version", key: "version"}]
-					},
-					"wait",
-					{label: "Test", key: "test", command: "just test"},
-					{trigger: "deploy", label: "Deploy"},
-					{
-						group: "Checks"
-						steps: [{command: "just check"}]
-					},
-				]
+		input: #Pipeline & {
+			in: {
+				name:       "schema"
+				repository: "git@github.com:oakmont-health/oakmont.git"
+				clusterId:  "${buildkite_cluster.validation.id}"
+				definition: {
+					env: CI: "true"
+					steps: [
+						{block: "Approve", key: "approval"},
+						{
+							input:  "Release details"
+							key:    "release-details"
+							fields: [{text: "Version", key: "version"}]
+						},
+						"wait",
+						{label: "Test", key: "test", command: "just test"},
+						{trigger: "deploy", label: "Deploy"},
+						{
+							group: "Checks"
+							steps: [{command: "just check"}]
+						},
+					]
+				}
 			}
-		}}
+		}
 
 		let rendered = yaml.Unmarshal(input.out.resource.buildkite_pipeline.schema.steps)
 
@@ -107,17 +113,19 @@ import "encoding/yaml"
 	}
 
 	"tag ingress": {
-		input: #Pipeline & {in: {
-			name:       "oakmont-release-tags"
-			repository: "git@github.com:oakmont-health/oakmont.git"
-			clusterId:  "${buildkite_cluster.publishers.id}"
-			providerSettings: {
-				triggerMode:       "code"
-				buildBranches:     false
-				buildPullRequests: false
-				buildTags:         true
+		input: #Pipeline & {
+			in: {
+				name:       "oakmont-release-tags"
+				repository: "git@github.com:oakmont-health/oakmont.git"
+				clusterId:  "${buildkite_cluster.publishers.id}"
+				providerSettings: {
+					triggerMode:       "code"
+					buildBranches:     false
+					buildPullRequests: false
+					buildTags:         true
+				}
 			}
-		}}
+		}
 
 		assert: input.out.resource.buildkite_pipeline["oakmont-release-tags"].provider_settings == {
 			trigger_mode:        "code"
@@ -132,16 +140,20 @@ pipelineResult: [for _, test in #PipelineTests {test.assert & true}]
 
 #PipelineWebhookTests: {
 	"composition": {
-		pipeline: #Pipeline & {in: {
-			name:       "oakmont-ci"
-			repository: "git@github.com:oakmont-health/oakmont.git"
-			clusterId:  "${buildkite_cluster.validation.id}"
-		}}
-		input: #PipelineWebhook & {in: {
-			name:       "oakmont-ci"
-			pipelineId: "${\(pipeline.ref).id}"
-			repository: "${\(pipeline.ref).repository}"
-		}}
+		pipeline: #Pipeline & {
+			in: {
+				name:       "oakmont-ci"
+				repository: "git@github.com:oakmont-health/oakmont.git"
+				clusterId:  "${buildkite_cluster.validation.id}"
+			}
+		}
+		input: #PipelineWebhook & {
+			in: {
+				name:       "oakmont-ci"
+				pipelineId: "${\(pipeline.ref).id}"
+				repository: "${\(pipeline.ref).repository}"
+			}
+		}
 
 		assert: input.ref == "buildkite_pipeline_webhook.oakmont-ci"
 		assert: input.out.resource.buildkite_pipeline_webhook["oakmont-ci"] == {
@@ -151,12 +163,14 @@ pipelineResult: [for _, test in #PipelineTests {test.assert & true}]
 	}
 
 	"import": {
-		input: #PipelineWebhook & {in: {
-			#import:    "UGlwZWxpbmUtLS1vYWttb250LWNp"
-			name:       "oakmont-ci"
-			pipelineId: "${buildkite_pipeline.oakmont-ci.id}"
-			repository: "${buildkite_pipeline.oakmont-ci.repository}"
-		}}
+		input: #PipelineWebhook & {
+			in: {
+				#import:    "UGlwZWxpbmUtLS1vYWttb250LWNp"
+				name:       "oakmont-ci"
+				pipelineId: "${buildkite_pipeline.oakmont-ci.id}"
+				repository: "${buildkite_pipeline.oakmont-ci.repository}"
+			}
+		}
 
 		assert: input.out.resource.buildkite_pipeline_webhook["oakmont-ci"].#import == "UGlwZWxpbmUtLS1vYWttb250LWNp"
 	}

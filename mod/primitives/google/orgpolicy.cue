@@ -23,9 +23,9 @@ _OrgPolicyConfig: {
 				allowedValues?: _|_
 				deniedValues?:  _|_
 			} | {
-				denyAll?: _|_
+				denyAll?:      _|_
 				allowedValues: [...string & !=""]
-				deniedValues: [...string & !=""]
+				deniedValues:  [...string & !=""]
 				if len(allowedValues)+len(deniedValues) == 0 {
 					_|_("a list policy must deny all or specify allowed or denied values")
 				}

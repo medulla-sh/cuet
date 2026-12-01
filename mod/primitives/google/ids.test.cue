@@ -4,18 +4,22 @@ package google
 
 #IdsTests: {
 	"endpoint-defaults-and-collector-wiring": {
-		endpoint: #CloudIdsEndpoint & {in: {
-			name:     "production-ids"
-			location: "us-west1-a"
-			network:  "projects/example/global/networks/production"
-		}}
-		mirroring: #PacketMirroring & {in: {
-			name:         "production-ids"
-			region:       "us-west1"
-			network:      endpoint.in.network
-			collectorIlb: endpoint.forwardingRule
-			mirroredResources: [{subnetwork: "projects/example/regions/us-west1/subnetworks/gke"}]
-		}}
+		endpoint: #CloudIdsEndpoint & {
+			in: {
+				name:     "production-ids"
+				location: "us-west1-a"
+				network:  "projects/example/global/networks/production"
+			}
+		}
+		mirroring: #PacketMirroring & {
+			in: {
+				name:              "production-ids"
+				region:            "us-west1"
+				network:           endpoint.in.network
+				collectorIlb:      endpoint.forwardingRule
+				mirroredResources: [{subnetwork: "projects/example/regions/us-west1/subnetworks/gke"}]
+			}
+		}
 
 		let resource = mirroring.out.resource.google_compute_packet_mirroring["production-ids"]
 		assert: endpoint.out.resource.google_cloud_ids_endpoint["production-ids"].severity == "INFORMATIONAL"
@@ -25,14 +29,16 @@ package google
 		assert: resource.filter == _|_
 	}
 	"severity-import-and-dependency": {
-		endpoint: #CloudIdsEndpoint & {in: {
-			name:     "ids"
-			location: "us-west1-a"
-			network:  "production"
-			severity: "high"
-			#import:  "projects/example/locations/us-west1-a/endpoints/ids"
-			#dependsOn: ["google_service_networking_connection.services"]
-		}}
+		endpoint: #CloudIdsEndpoint & {
+			in: {
+				name:       "ids"
+				location:   "us-west1-a"
+				network:    "production"
+				severity:   "high"
+				#import:    "projects/example/locations/us-west1-a/endpoints/ids"
+				#dependsOn: ["google_service_networking_connection.services"]
+			}
+		}
 
 		let resource = endpoint.out.resource.google_cloud_ids_endpoint.ids
 		assert: resource.severity == "HIGH"
@@ -40,20 +46,22 @@ package google
 		assert: resource.#dependsOn == ["google_service_networking_connection.services"]
 	}
 	"filtered-disabled-mirroring": {
-		mirroring: #PacketMirroring & {in: {
-			name:         "ids"
-			region:       "us-west1"
-			network:      "production"
-			collectorIlb: "collector"
-			enabled:      false
-			#import:      "projects/example/regions/us-west1/packetMirrorings/ids"
-			mirroredResources: [{tag: "production"}, {instance: "instance-url"}]
-			filter: {
-				ipProtocols: ["tcp"]
-				cidrRanges: ["10.0.0.0/8"]
-				direction: "egress"
+		mirroring: #PacketMirroring & {
+			in: {
+				name:              "ids"
+				region:            "us-west1"
+				network:           "production"
+				collectorIlb:      "collector"
+				enabled:           false
+				#import:           "projects/example/regions/us-west1/packetMirrorings/ids"
+				mirroredResources: [{tag: "production"}, {instance: "instance-url"}]
+				filter: {
+					ipProtocols: ["tcp"]
+					cidrRanges:  ["10.0.0.0/8"]
+					direction:   "egress"
+				}
 			}
-		}}
+		}
 
 		let resource = mirroring.out.resource.google_compute_packet_mirroring.ids
 		assert: resource.enable == "FALSE"
@@ -69,10 +77,12 @@ package google
 		assert: (#PacketMirroringResource & {subnetwork: "subnet", tag: "production"}) == _|_
 	}
 	"ipv6-filter-rejected": {
-		assert: (#PacketMirroring & {in: {
-			mirroredResources: [{tag: "production"}]
-			filter: cidrRanges: ["2001:db8::/32"]
-		}}) == _|_
+		assert: (#PacketMirroring & {
+			in: {
+				mirroredResources: [{tag: "production"}]
+				filter: cidrRanges: ["2001:db8::/32"]
+			}
+		}) == _|_
 	}
 }
 

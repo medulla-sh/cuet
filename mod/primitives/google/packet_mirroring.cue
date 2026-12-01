@@ -10,20 +10,20 @@ import (
 
 #PacketMirroring: {
 	in: {
-		#import?:     string
-		name:         #RFC1035Name
-		region:       #Region
-		network:      string
-		collectorIlb: string
-		description?: string
-		enabled:      bool
-		enabled:      _ | *true
+		#import?:          string
+		name:              #RFC1035Name
+		region:            #Region
+		network:           string
+		collectorIlb:      string
+		description?:      string
+		enabled:           bool
+		enabled:           _ | *true
 		mirroredResources: [#PacketMirroringResource, ...#PacketMirroringResource]
 		filter?: {
 			ipProtocols: [...string]
-			cidrRanges: [...(net.IPCIDR & =~"^[0-9.]+/")]
-			direction: "ingress" | "egress" | "both"
-			direction: _ | *"both"
+			cidrRanges:  [...(net.IPCIDR & =~"^[0-9.]+/")]
+			direction:   "ingress" | "egress" | "both"
+			direction:   _ | *"both"
 		}
 	}
 
@@ -43,8 +43,8 @@ import (
 			}
 			mirrored_resources: {
 				subnetworks: [for selector in in.mirroredResources if selector.subnetwork != _|_ {{url: selector.subnetwork}}]
-				instances: [for selector in in.mirroredResources if selector.instance != _|_ {{url: selector.instance}}]
-				tags: [for selector in in.mirroredResources if selector.tag != _|_ {selector.tag}]
+				instances:   [for selector in in.mirroredResources if selector.instance != _|_ {{url: selector.instance}}]
+				tags:        [for selector in in.mirroredResources if selector.tag != _|_ {selector.tag}]
 			}
 			if in.filter != _|_ {
 				filter: {

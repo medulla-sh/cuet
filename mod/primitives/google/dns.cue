@@ -9,15 +9,15 @@ package google
 			records?: [string]: string
 		}
 
-		name:    #RFC1035Name
-		dnsName: string & =~"\\.$"
+		name:     #RFC1035Name
+		dnsName:  string & =~"\\.$"
 		networks: [...string]
 		networks: [_, ...]
 
 		records: [#RFC1035Name]: {
-			name: string & =~"\\.$"
-			type: #DnsRecordType
-			ttl:  int & >0
+			name:    string & =~"\\.$"
+			type:    #DnsRecordType
+			ttl:     int & >0
 			rrdatas: [...string]
 			rrdatas: [_, ...]
 		}

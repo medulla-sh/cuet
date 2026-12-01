@@ -7,7 +7,7 @@ package terraform
 		#context: {
 			#module:  "infra/ci"
 			#envName: "internal"
-			#env: {}
+			#env:     {}
 			#backendConfigs: {
 				dev: gcs: {
 					bucket: "oakmont-tf-dev"
@@ -20,17 +20,21 @@ package terraform
 			}
 			...
 		}
-		first: #RemoteVar & {in: {
-			module: "infra/backend"
-			env:    "dev"
-			key:    "bucket_name"
-		}}
+		first: #RemoteVar & {
+			in: {
+				module: "infra/backend"
+				env:    "dev"
+				key:    "bucket_name"
+			}
+		}
 		first: out: #context
-		second: #RemoteVar & {in: {
-			module: "infra/github"
-			env:    "global"
-			key:    "organization_id"
-		}}
+		second: #RemoteVar & {
+			in: {
+				module: "infra/github"
+				env:    "global"
+				key:    "organization_id"
+			}
+		}
 		second: out: #context
 
 		merged: {

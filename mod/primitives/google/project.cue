@@ -7,64 +7,64 @@ import (
 
 #GcpServices:
 	"accesscontextmanager.googleapis.com" |
-	"admin.googleapis.com" |
-	"alloydb.googleapis.com" |
-	"apigateway.googleapis.com" |
-	"apikeys.googleapis.com" |
-	"artifactregistry.googleapis.com" |
-	"bigquery.googleapis.com" |
-	"bigtableadmin.googleapis.com" |
-	"binaryauthorization.googleapis.com" |
-	"certificatemanager.googleapis.com" |
-	"cloudasset.googleapis.com" |
-	"cloudbilling.googleapis.com" |
-	"cloudbuild.googleapis.com" |
-	"cloudfunctions.googleapis.com" |
-	"cloudidentity.googleapis.com" |
-	"cloudkms.googleapis.com" |
-	"cloudresourcemanager.googleapis.com" |
-	"cloudtrace.googleapis.com" |
-	"composer.googleapis.com" |
-	"compute.googleapis.com" |
-	"connectgateway.googleapis.com" |
-	"container.googleapis.com" |
-	"containeranalysis.googleapis.com" |
-	"dataflow.googleapis.com" |
-	"dataproc.googleapis.com" |
-	"datastore.googleapis.com" |
-	"dns.googleapis.com" |
-	"essentialcontacts.googleapis.com" |
-	"firestore.googleapis.com" |
-	"gkeconnect.googleapis.com" |
-	"gkehub.googleapis.com" |
-	"groupssettings.googleapis.com" |
-	"iam.googleapis.com" |
-	"iamcredentials.googleapis.com" |
-	"ids.googleapis.com" |
-	"logging.googleapis.com" |
-	"memcache.googleapis.com" |
-	"meshca.googleapis.com" |
-	"meshconfig.googleapis.com" |
-	"monitoring.googleapis.com" |
-	"networksecurity.googleapis.com" |
-	"networkservices.googleapis.com" |
-	"orgpolicy.googleapis.com" |
-	"privateca.googleapis.com" |
-	"pubsub.googleapis.com" |
-	"redis.googleapis.com" |
-	"run.googleapis.com" |
-	"secretmanager.googleapis.com" |
-	"servicedirectory.googleapis.com" |
-	"servicenetworking.googleapis.com" |
-	"serviceusage.googleapis.com" |
-	"spanner.googleapis.com" |
-	"sqladmin.googleapis.com" |
-	"storage-api.googleapis.com" |
-	"storage.googleapis.com" |
-	"sts.googleapis.com" |
-	"telemetry.googleapis.com" |
-	"trafficdirector.googleapis.com" |
-	"vpcaccess.googleapis.com"
+		"admin.googleapis.com" |
+		"alloydb.googleapis.com" |
+		"apigateway.googleapis.com" |
+		"apikeys.googleapis.com" |
+		"artifactregistry.googleapis.com" |
+		"bigquery.googleapis.com" |
+		"bigtableadmin.googleapis.com" |
+		"binaryauthorization.googleapis.com" |
+		"certificatemanager.googleapis.com" |
+		"cloudasset.googleapis.com" |
+		"cloudbilling.googleapis.com" |
+		"cloudbuild.googleapis.com" |
+		"cloudfunctions.googleapis.com" |
+		"cloudidentity.googleapis.com" |
+		"cloudkms.googleapis.com" |
+		"cloudresourcemanager.googleapis.com" |
+		"cloudtrace.googleapis.com" |
+		"composer.googleapis.com" |
+		"compute.googleapis.com" |
+		"connectgateway.googleapis.com" |
+		"container.googleapis.com" |
+		"containeranalysis.googleapis.com" |
+		"dataflow.googleapis.com" |
+		"dataproc.googleapis.com" |
+		"datastore.googleapis.com" |
+		"dns.googleapis.com" |
+		"essentialcontacts.googleapis.com" |
+		"firestore.googleapis.com" |
+		"gkeconnect.googleapis.com" |
+		"gkehub.googleapis.com" |
+		"groupssettings.googleapis.com" |
+		"iam.googleapis.com" |
+		"iamcredentials.googleapis.com" |
+		"ids.googleapis.com" |
+		"logging.googleapis.com" |
+		"memcache.googleapis.com" |
+		"meshca.googleapis.com" |
+		"meshconfig.googleapis.com" |
+		"monitoring.googleapis.com" |
+		"networksecurity.googleapis.com" |
+		"networkservices.googleapis.com" |
+		"orgpolicy.googleapis.com" |
+		"privateca.googleapis.com" |
+		"pubsub.googleapis.com" |
+		"redis.googleapis.com" |
+		"run.googleapis.com" |
+		"secretmanager.googleapis.com" |
+		"servicedirectory.googleapis.com" |
+		"servicenetworking.googleapis.com" |
+		"serviceusage.googleapis.com" |
+		"spanner.googleapis.com" |
+		"sqladmin.googleapis.com" |
+		"storage-api.googleapis.com" |
+		"storage.googleapis.com" |
+		"sts.googleapis.com" |
+		"telemetry.googleapis.com" |
+		"trafficdirector.googleapis.com" |
+		"vpcaccess.googleapis.com"
 
 #Project: {
 	in: {
@@ -137,15 +137,17 @@ import (
 			if refs.services["orgpolicy.googleapis.com"] == _|_ {
 				_|_("project policies require orgpolicy.googleapis.com in enabledServices")
 			}
-			(#OrgPolicy & {"in": {
-				policy
-				if policy.name == _|_ {
-					name: "\(in.name)-\(strings.Replace(constraintId, ".", "-", -1))"
+			(#OrgPolicy & {
+				"in": {
+					policy
+					if policy.name == _|_ {
+						name: "\(in.name)-\(strings.Replace(constraintId, ".", "-", -1))"
+					}
+					constraint: constraintId
+					parent:     "projects/${\(refs.project).number}"
+					#dependsOn: [refs.services["orgpolicy.googleapis.com"]]
 				}
-				constraint: constraintId
-				parent:     "projects/${\(refs.project).number}"
-				#dependsOn: [refs.services["orgpolicy.googleapis.com"]]
-			}}).out
+			}).out
 		}
 	}
 }

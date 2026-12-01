@@ -20,7 +20,7 @@ import (
 		resource: neon_branch: (in.name): {
 			project_id: in.projectId
 			name:       in.name
-			protected: [if in.protected {"yes"}, "no"][0]
+			protected:  [if in.protected {"yes"}, "no"][0]
 		}
 	}
 }

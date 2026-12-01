@@ -12,11 +12,13 @@ package cloudflare
 	let http = base & {type: "http"}
 
 	"https-default-verification-and-import": {
-		input: #ConnectivityDirectoryService & {in: http & {
-			serviceName: "private-api-dev"
-			#import:     "account-id/service-id"
-			httpsPort:   8443
-		}}
+		input: #ConnectivityDirectoryService & {
+			in: http & {
+				serviceName: "private-api-dev"
+				#import:     "account-id/service-id"
+				httpsPort:   8443
+			}
+		}
 
 		let service = input.out.resource.cloudflare_connectivity_directory_service["private-api"]
 
@@ -42,11 +44,13 @@ package cloudflare
 		assert: service.#import == _|_
 	}
 	"both-ports-and-explicit-verification": {
-		input: #ConnectivityDirectoryService & {in: http & {
-			httpPort:             8080
-			httpsPort:            8443
-			certVerificationMode: "verify_ca"
-		}}
+		input: #ConnectivityDirectoryService & {
+			in: http & {
+				httpPort:             8080
+				httpsPort:            8443
+				certVerificationMode: "verify_ca"
+			}
+		}
 
 		let service = input.out.resource.cloudflare_connectivity_directory_service["private-api"]
 
@@ -58,11 +62,13 @@ package cloudflare
 		assert: (#ConnectivityDirectoryService & {in: http & {httpsPort: 65536}}) == _|_
 	}
 	"tcp-with-application-protocol": {
-		input: #ConnectivityDirectoryService & {in: base & {
-			type:        "tcp"
-			tcpPort:     5432
-			appProtocol: "postgresql"
-		}}
+		input: #ConnectivityDirectoryService & {
+			in: base & {
+				type:        "tcp"
+				tcpPort:     5432
+				appProtocol: "postgresql"
+			}
+		}
 
 		let service = input.out.resource.cloudflare_connectivity_directory_service["private-api"]
 

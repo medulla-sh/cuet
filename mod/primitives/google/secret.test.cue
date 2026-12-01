@@ -4,10 +4,12 @@ package google
 
 #SecretTests: {
 	"renders-accessors": {
-		input: #Secret & {in: {
-			secretId: "example"
-			accessors: deployment: "serviceAccount:deployment@example.iam.gserviceaccount.com"
-		}}
+		input: #Secret & {
+			in: {
+				secretId: "example"
+				accessors: deployment: "serviceAccount:deployment@example.iam.gserviceaccount.com"
+			}
+		}
 
 		let member = input.out.resource.google_secret_manager_secret_iam_member["example-deployment-accessor"]
 
@@ -23,11 +25,13 @@ package google
 	}
 
 	"retains-version": {
-		input: #Secret & {in: {
-			secretId:              "node-init"
-			value:                 "#!/bin/sh"
-			versionDeletionPolicy: "ABANDON"
-		}}
+		input: #Secret & {
+			in: {
+				secretId:              "node-init"
+				value:                 "#!/bin/sh"
+				versionDeletionPolicy: "ABANDON"
+			}
+		}
 
 		assert: input.out.resource.google_secret_manager_secret_version["node-init"].deletion_policy == "ABANDON"
 	}
@@ -42,11 +46,13 @@ secretResult: [for _, test in #SecretTests {test.assert & true}]
 			qualified: "projects/123456789/secrets/example-secret"
 		} {
 			"project-omitted-\(name)-\(ephemeral)": {
-				input: #SecretVersion & {in: {
-					name:        "example"
-					"secretId":  secretId
-					"ephemeral": ephemeral
-				}}
+				input: #SecretVersion & {
+					in: {
+						name:        "example"
+						"secretId":  secretId
+						"ephemeral": ephemeral
+					}
+				}
 				let kind = [if ephemeral {"ephemeral"}, if !ephemeral {"data"}][0]
 				let version = input.out[kind].google_secret_manager_secret_version.example
 
@@ -70,11 +76,13 @@ secretResult: [for _, test in #SecretTests {test.assert & true}]
 		assert: input.out.data == _|_
 	}
 	"persisted-read-with-explicit-name-and-version": {
-		input: #SecretVersion & {in: base & {
-			name:      "replicated"
-			version:   "3"
-			ephemeral: false
-		}}
+		input: #SecretVersion & {
+			in: base & {
+				name:      "replicated"
+				version:   "3"
+				ephemeral: false
+			}
+		}
 
 		assert: input.ref == "data.google_secret_manager_secret_version.replicated"
 		assert: input.out.data.google_secret_manager_secret_version.replicated == {

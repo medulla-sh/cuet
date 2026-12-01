@@ -6,9 +6,9 @@ import T "github.com/medulla-sh/cuet"
 	in: {
 		name:                 string & !=""
 		targetServiceAccount: string & !=""
-		scopes: [string & !="", ...(string & !="")]
-		lifetime?: string & !=""
-		delegates: [...(string & !="")]
+		scopes:               [string & !="", ...(string & !="")]
+		lifetime?:            string & !=""
+		delegates:            [...(string & !="")]
 	}
 
 	ref: "ephemeral.google_service_account_access_token.\(in.name)"
@@ -28,7 +28,7 @@ import T "github.com/medulla-sh/cuet"
 
 #ServiceAccount: {
 	in: {
-		#import?: string
+		#import?:    string
 		#dependsOn?: [...string]
 
 		accountId: string
@@ -96,14 +96,16 @@ import T "github.com/medulla-sh/cuet"
 		}
 
 		for role in in.roles {
-			let iamMember = #IamMember & {"in": {
-				"role": role
-				member: "serviceAccount:${\(serviceAccountRef).email}"
+			let iamMember = #IamMember & {
+				"in": {
+					"role": role
+					member: "serviceAccount:${\(serviceAccountRef).email}"
 
-				if serviceAccountProject.id != _|_ {
-					"project": serviceAccountProject
+					if serviceAccountProject.id != _|_ {
+						"project": serviceAccountProject
+					}
 				}
-			}}
+			}
 			iamMember.out
 		}
 	}

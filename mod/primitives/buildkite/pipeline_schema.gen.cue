@@ -91,8 +91,8 @@ import (
 	// The paths for the caches to be used in the step
 	#cache: matchN(>=1, [string, [...string], {
 		paths!: [...string]
-		size?: =~"^\\d+g$"
-		name?: string
+		size?:  =~"^\\d+g$"
+		name?:  string
 		...
 	}])
 
@@ -163,7 +163,7 @@ import (
 		allow_dependency_failure?: #allowDependencyFailure
 
 		// The glob path/s of artifacts to upload once this step has finished running
-		artifact_paths?: matchN(>=1, [string, [...string]])
+		artifact_paths?:          matchN(>=1, [string, [...string]])
 		branches?:                #branches
 		cache?:                   #cache
 		cancel_on_build_failing?: #cancelOnBuildFailing
@@ -342,7 +342,7 @@ import (
 
 	// An adjustment to a Build Matrix
 	#matrixAdjustments: {
-		with!: matchN(1, [#matrixElementList, #matrixAdjustmentsWithObject])
+		with!:      matchN(1, [#matrixElementList, #matrixAdjustmentsWithObject])
 		skip?:      #skip
 		soft_fail?: #softFail
 		...
@@ -471,12 +471,12 @@ import (
 
 	#notifySlack: close({
 		slack?: matchN(1, [=~"^[^ \\t\\n\\v\\f\\r]+$", #notifySlackObject])
-		if?: #if
+		if?:    #if
 	})
 
 	#notifySlackObject: {
 		channels!: [_, ...] & [...=~"^[^ \\t\\n\\v\\f\\r]+$"]
-		message?: string
+		message?:  string
 		...
 	}
 
@@ -527,7 +527,7 @@ import (
 
 		// Whether more than one option may be selected
 		multiple?: true | false | "true" | "false"
-		options!: [_, ...] & [...#selectFieldOption]
+		options!:  [_, ...] & [...#selectFieldOption]
 
 		// Whether the field is required for form submission
 		required?: true | false | "true" | "false"

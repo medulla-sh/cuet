@@ -12,8 +12,8 @@ import (
 
 #PublicNatSourceRange:
 	"all-ip-ranges" |
-	"primary-ip-range" |
-	"list-of-secondary-ip-ranges"
+		"primary-ip-range" |
+		"list-of-secondary-ip-ranges"
 
 #PublicNatSourceRangeMap: {
 	"all-ip-ranges":               "ALL_IP_RANGES"
@@ -67,12 +67,12 @@ import (
 	includeMetadata: _ | *true
 
 	{
-		direction: "ingress"
-		sourceRanges: [...net.IPCIDR]
-		sourceRanges: [_, ...]
+		direction:          "ingress"
+		sourceRanges:       [...net.IPCIDR]
+		sourceRanges:       [_, ...]
 		destinationRanges?: [...net.IPCIDR]
 	} | {
-		direction: "egress"
+		direction:         "egress"
 		destinationRanges: [...net.IPCIDR]
 		destinationRanges: [_, ...]
 	}
@@ -86,7 +86,7 @@ import (
 	}
 	#history?: {
 		router?: [...string]
-		nat?: [...string]
+		nat?:    [...string]
 		addresses?: [string]: [...string]
 	}
 
@@ -566,8 +566,8 @@ import (
 					#import: in.#import.privateServiceAccess[name].connection
 				}
 
-				network: "${\(refs.network).id}"
-				service: config.service
+				network:                 "${\(refs.network).id}"
+				service:                 config.service
 				reserved_peering_ranges: ["${\(refs.privateServiceAccess[name].address).name}"]
 			}
 		}
@@ -589,7 +589,7 @@ import (
 				source_subnetwork_ip_ranges_to_nat: "LIST_OF_SUBNETWORKS"
 				subnetwork: [
 					for subnetName, _ in data.subnets {
-						name: "${\(refs.subnets[subnetName]).name}"
+						name:                    "${\(refs.subnets[subnetName]).name}"
 						source_ip_ranges_to_nat: ["ALL_IP_RANGES"]
 					},
 				]

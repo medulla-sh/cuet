@@ -4,10 +4,10 @@ import T "github.com/medulla-sh/cuet"
 
 #CloudSqlPostgresVersion:
 	14 |
-	15 |
-	16 |
-	17 |
-	18
+		15 |
+		16 |
+		17 |
+		18
 
 #CloudSqlEditionMap: {
 	enterprise:        "ENTERPRISE"

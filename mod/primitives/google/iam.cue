@@ -101,7 +101,7 @@ import (
 
 		logs: {
 			ADMIN_READ?: [...string & !=""]
-			DATA_READ?: [...string & !=""]
+			DATA_READ?:  [...string & !=""]
 			DATA_WRITE?: [...string & !=""]
 		}
 	}
@@ -113,8 +113,8 @@ import (
 				#import: in.#import
 			}
 
-			org_id:  in.orgId
-			service: in.service
+			org_id:           in.orgId
+			service:          in.service
 			audit_log_config: [_, ...]
 			audit_log_config: [
 				for logType, exemptions in in.logs {
@@ -223,7 +223,7 @@ import (
 
 #ServiceAccountIamMember: {
 	in: {
-		#import?: string
+		#import?:    string
 		#dependsOn?: [...string]
 
 		name: string

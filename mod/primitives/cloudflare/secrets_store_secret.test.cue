@@ -25,12 +25,14 @@ package cloudflare
 		assert: input.out.output == _|_
 	}
 	"explicit-name-import-comment-and-sorted-scopes": {
-		input: #SecretsStoreSecret & {in: base & {
-			secretName: "shared-api-key"
-			#import:    "account-id/store-id/secret-id"
-			comment:    "Owned by the API integration"
-			scopes: ["workers", "dex", "ai_gateway", "access"]
-		}}
+		input: #SecretsStoreSecret & {
+			in: base & {
+				secretName: "shared-api-key"
+				#import:    "account-id/store-id/secret-id"
+				comment:    "Owned by the API integration"
+				scopes:     ["workers", "dex", "ai_gateway", "access"]
+			}
+		}
 		let secret = input.out.resource.cloudflare_secrets_store_secret[base.name]
 
 		assert: secret.name == input.in.secretName

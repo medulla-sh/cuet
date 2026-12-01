@@ -16,7 +16,7 @@ _#DefaultProviderAlias: ""
 	// Additional Terraform input required to bootstrap this provider instance.
 	bootstrap: {...}
 	bootstrap: _ | *{...}
-	provider: {...}
+	provider:  {...}
 }
 
 #ProviderRegistration: {
@@ -43,7 +43,7 @@ _#DefaultProviderAlias: ""
 	localBackendOverride: string | null
 	localBackendOverride: _ | *null
 	reconciliation: null | {
-		environment: string
+		environment:    string
 		stateResources: [...#HistoricalResource]
 	}
 	reconciliation: _ | *null
@@ -239,7 +239,7 @@ _#DefaultProviderAlias: ""
 		#migration: {
 			for e, _ in infraThis["in"] {
 				(e): {
-					moduleHistory: *infraThis["in"][e].#history | []
+					moduleHistory:       *infraThis["in"][e].#history | []
 					resourceTransitions: infraThis.generated[e].#crossStateTransitions
 				}
 			}
@@ -334,8 +334,8 @@ _#NormalizeHistoryEntry: {
 	raw: string
 	out: {
 		module: []
-		env: []
-		name: [raw]
+		env:    []
+		name:   [raw]
 	}
 } | {
 	raw: {
@@ -345,8 +345,8 @@ _#NormalizeHistoryEntry: {
 	}
 	out: {
 		module: *[raw.module] | []
-		env: *[raw.env] | []
-		name: *[raw.name] | []
+		env:    *[raw.env] | []
+		name:   *[raw.name] | []
 	}
 }
 
@@ -438,12 +438,14 @@ _#GenerateProviders: {
 	moves: _ | *[]
 
 	out: #TerraformOutput & {
-		let bootstrapContext = {bootstrap: {
-			#module:         in.#module
-			#backendConfigs: in.#backendConfigs
-			#envName:        in.#envName
-			#env:            in.#env
-		}}
+		let bootstrapContext = {
+			bootstrap: {
+				#module:         in.#module
+				#backendConfigs: in.#backendConfigs
+				#envName:        in.#envName
+				#env:            in.#env
+			}
+		}
 		let directProviders = {
 			for source in [
 				if in.resource != _|_ {in.resource},

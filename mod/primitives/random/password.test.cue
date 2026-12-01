@@ -16,10 +16,12 @@ package random
 	}
 
 	"rotation-keeper": {
-		input: #Password & {in: {
-			name: "database"
-			keepers: revision: "2"
-		}}
+		input: #Password & {
+			in: {
+				name: "database"
+				keepers: revision: "2"
+			}
+		}
 
 		assert: input.out.resource.random_password.database.keepers.revision == "2"
 	}

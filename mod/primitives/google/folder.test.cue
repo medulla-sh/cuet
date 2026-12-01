@@ -9,10 +9,12 @@ import (
 
 #FolderTests: {
 	"defaults": {
-		folder: #Folder & {in: {
-			name:   "runtime"
-			parent: "organizations/123"
-		}}
+		folder: #Folder & {
+			in: {
+				name:   "runtime"
+				parent: "organizations/123"
+			}
+		}
 
 		assert: folder.ref == "google_folder.runtime"
 		assert: folder.out.resource.google_folder.runtime == {
@@ -22,21 +24,27 @@ import (
 		}
 	}
 	"nested folder and project": {
-		root: #Folder & {in: {
-			name:   "runtime"
-			parent: "organizations/123"
-		}}
-		child: #Folder & {in: {
-			name:               "runtime-prod"
-			displayName:        "prod"
-			parent:             "${\(root.ref).name}"
-			deletionProtection: false
-		}}
-		project: #Project & {in: {
-			name:     "production"
-			folderId: "${\(child.ref).folder_id}"
-			enabledServices: ["cloudresourcemanager.googleapis.com"]
-		}}
+		root: #Folder & {
+			in: {
+				name:   "runtime"
+				parent: "organizations/123"
+			}
+		}
+		child: #Folder & {
+			in: {
+				name:               "runtime-prod"
+				displayName:        "prod"
+				parent:             "${\(root.ref).name}"
+				deletionProtection: false
+			}
+		}
+		project: #Project & {
+			in: {
+				name:            "production"
+				folderId:        "${\(child.ref).folder_id}"
+				enabledServices: ["cloudresourcemanager.googleapis.com"]
+			}
+		}
 		output: {
 			root.out
 			child.out
@@ -51,12 +59,14 @@ import (
 		assert: output.resource.google_project.production.folder_id == "${google_folder.runtime-prod.folder_id}"
 	}
 	"framework controls": {
-		folder: #Folder & {in: {
-			name:    "prod"
-			parent:  "folders/123"
-			#import: "folders/456"
-			#dependsOn: ["google_folder.runtime"]
-		}}
+		folder: #Folder & {
+			in: {
+				name:       "prod"
+				parent:     "folders/123"
+				#import:    "folders/456"
+				#dependsOn: ["google_folder.runtime"]
+			}
+		}
 
 		assert: folder.out.resource.google_folder.prod.#import == folder.in.#import
 		assert: folder.out.resource.google_folder.prod.#dependsOn == folder.in.#dependsOn
@@ -65,15 +75,17 @@ import (
 
 folderResult: [for _, test in #FolderTests {test.assert & true}]
 
-let hierarchy = #Folders & {in: {
-	parent: "folders/123"
-	tree: {
-		runtime: dev: _
-		platform: dev: {}
-		"runtime--dev": _
-		"Shared Services": tooling: dev: _
+let hierarchy = #Folders & {
+	in: {
+		parent: "folders/123"
+		tree: {
+			runtime: dev:  _
+			platform: dev: {}
+			"runtime--dev": _
+			"Shared Services": tooling: dev: _
+		}
 	}
-}}
+}
 let hierarchyResources = hierarchy.out.resource.google_folder
 
 folderHierarchyResult: [

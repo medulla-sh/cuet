@@ -4,17 +4,19 @@ package google
 
 #CloudSqlTests: {
 	"database flags": {
-		input: #CloudSqlInstance & {in: {
-			name:   "audit"
-			region: "us-west1"
-			engine: {type: "postgres", version: 18}
-			tier: "db-f1-micro"
-			privateNetwork: id: "projects/example/global/networks/dev"
-			databaseFlags: {
-				log_connections: "on"
-				"pgaudit.log":   "read,write"
+		input: #CloudSqlInstance & {
+			in: {
+				name:   "audit"
+				region: "us-west1"
+				engine: {type: "postgres", version: 18}
+				tier:   "db-f1-micro"
+				privateNetwork: id: "projects/example/global/networks/dev"
+				databaseFlags: {
+					log_connections: "on"
+					"pgaudit.log":   "read,write"
+				}
 			}
-		}}
+		}
 
 		assert: input.out.resource.google_sql_database_instance.audit.settings.database_flags == [
 			{name: "log_connections", value: "on"},
@@ -22,31 +24,33 @@ package google
 		]
 	}
 	"postgres-instance": {
-		input: #CloudSqlInstance & {in: {
-			#import: {
-				instance: "projects/example/instances/dagster-dev"
-				databases: analytics: "example/dagster-dev/analytics"
+		input: #CloudSqlInstance & {
+			in: {
+				#import: {
+					instance: "projects/example/instances/dagster-dev"
+					databases: analytics: "example/dagster-dev/analytics"
+				}
+				name:   "dagster-dev"
+				region: "us-west1"
+				engine: {
+					type:    "postgres"
+					version: 17
+				}
+				tier: "db-f1-micro"
+				privateNetwork: {
+					id:             "projects/example/global/networks/dev"
+					allocatedRange: "google-services"
+				}
+				databases: {
+					dagster:   {}
+					analytics: {}
+				}
+				users: {
+					dagster: password:  "${random_password.dagster.result}"
+					readonly: password: "${random_password.readonly.result}"
+				}
 			}
-			name:   "dagster-dev"
-			region: "us-west1"
-			engine: {
-				type:    "postgres"
-				version: 17
-			}
-			tier: "db-f1-micro"
-			privateNetwork: {
-				id:             "projects/example/global/networks/dev"
-				allocatedRange: "google-services"
-			}
-			databases: {
-				dagster: {}
-				analytics: {}
-			}
-			users: {
-				dagster: password:  "${random_password.dagster.result}"
-				readonly: password: "${random_password.readonly.result}"
-			}
-		}}
+		}
 
 		assert: input.out.resource.google_sql_database_instance["dagster-dev"] == {
 			#import:             "projects/example/instances/dagster-dev"

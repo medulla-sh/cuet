@@ -8,7 +8,7 @@ import (
 
 #Folder: {
 	in: {
-		#import?: string
+		#import?:    string
 		#dependsOn?: [...string]
 
 		name:        string
@@ -45,12 +45,14 @@ import (
 		tree:   _#FolderTree
 	}
 
-	let rendered = _#RenderFolders & {"in": {
-		parent:      in.parent
-		tree:        in.tree
-		pathPrefix:  ""
-		labelPrefix: "folder-"
-	}}
+	let rendered = _#RenderFolders & {
+		"in": {
+			parent:      in.parent
+			tree:        in.tree
+			pathPrefix:  ""
+			labelPrefix: "folder-"
+		}
+	}
 	refs: rendered.refs
 	out:  T.#TerraformInput & rendered.out
 }
@@ -77,20 +79,24 @@ _#RenderFolders: {
 			][0]
 			let path = in.pathPrefix + display
 			let label = in.labelPrefix + segment
-			let folder = #Folder & {"in": {
-				name:        label
-				displayName: display
-				parent:      in.parent
-			}}
+			let folder = #Folder & {
+				"in": {
+					name:        label
+					displayName: display
+					parent:      in.parent
+				}
+			}
 			(display): {
 				refs: (path): folder.ref
 				out: folder.out
-				let children = _#RenderFolders & {"in": {
-					parent:      "${\(folder.ref).name}"
-					tree:        subtree
-					pathPrefix:  "\(path)/"
-					labelPrefix: "\(label)--"
-				}}
+				let children = _#RenderFolders & {
+					"in": {
+						parent:      "${\(folder.ref).name}"
+						tree:        subtree
+						pathPrefix:  "\(path)/"
+						labelPrefix: "\(label)--"
+					}
+				}
 				refs: children.refs
 				out:  children.out
 			}

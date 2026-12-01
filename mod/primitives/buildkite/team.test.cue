@@ -4,10 +4,12 @@ package buildkite
 
 #DataTeamTests: {
 	"slug": {
-		input: #DataTeam & {in: {
-			name: "owners"
-			slug: "owners"
-		}}
+		input: #DataTeam & {
+			in: {
+				name: "owners"
+				slug: "owners"
+			}
+		}
 
 		assert: input.ref == "data.buildkite_team.owners"
 		assert: input.out.data.buildkite_team.owners == {
@@ -16,10 +18,12 @@ package buildkite
 	}
 
 	"id": {
-		input: #DataTeam & {in: {
-			name: "owners"
-			id:   "VGVhbS0tLW93bmVycw=="
-		}}
+		input: #DataTeam & {
+			in: {
+				name: "owners"
+				id:   "VGVhbS0tLW93bmVycw=="
+			}
+		}
 
 		assert: input.out.data.buildkite_team.owners == {
 			id: "VGVhbS0tLW93bmVycw=="

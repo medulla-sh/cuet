@@ -44,24 +44,28 @@ import T "github.com/medulla-sh/cuet"
 		}
 	}
 
-	let pubsubServiceIdentity = #ProjectServiceIdentity & {"in": {
-		name:    "\(in.project.name)_pubsub"
-		service: "pubsub.googleapis.com"
-		project: in.project
-	}}
-	let pushServiceAccount = #ServiceAccount & {"in": {
-		accountId:   in.accountId
-		name:        in.name
-		displayName: in.displayName
-		if in.description != _|_ {
-			description: in.description
+	let pubsubServiceIdentity = #ProjectServiceIdentity & {
+		"in": {
+			name:    "\(in.project.name)_pubsub"
+			service: "pubsub.googleapis.com"
+			project: in.project
 		}
-		project: in.project
-		iam: "token-creator": {
-			role:   "roles/iam.serviceAccountTokenCreator"
-			member: "${\(pubsubServiceIdentity.ref).member}"
+	}
+	let pushServiceAccount = #ServiceAccount & {
+		"in": {
+			accountId:   in.accountId
+			name:        in.name
+			displayName: in.displayName
+			if in.description != _|_ {
+				description: in.description
+			}
+			project: in.project
+			iam: "token-creator": {
+				role:   "roles/iam.serviceAccountTokenCreator"
+				member: "${\(pubsubServiceIdentity.ref).member}"
+			}
 		}
-	}}
+	}
 
 	ref: pushServiceAccount.ref
 	out: pubsubServiceIdentity.out & pushServiceAccount.out

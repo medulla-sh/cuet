@@ -4,7 +4,7 @@ import T "github.com/medulla-sh/cuet"
 
 #LoggingBucket: {
 	in: {
-		#import?: string
+		#import?:    string
 		#dependsOn?: [...string]
 
 		name:          =~"^[a-zA-Z0-9_-]{1,100}$" & !="_Default" & !="_Required"

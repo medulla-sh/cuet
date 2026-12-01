@@ -4,10 +4,12 @@ package google
 
 #GkeKubernetesServiceAccountPrincipalTests: {
 	"current-environment": {
-		input: #GkeKubernetesServiceAccountPrincipal & {"in": {
-			namespace:      "flux-system"
-			serviceAccount: "flux"
-		}}
+		input: #GkeKubernetesServiceAccountPrincipal & {
+			"in": {
+				namespace:      "flux-system"
+				serviceAccount: "flux"
+			}
+		}
 		input: out: #envName: "dev"
 
 		assert: input.out.data.google_project.dev == {}
@@ -15,11 +17,13 @@ package google
 	}
 
 	"id-only": {
-		input: #GkeKubernetesServiceAccountPrincipal & {"in": {
-			namespace:      "flux-system"
-			serviceAccount: "flux"
-			project: id: "oakmont-dev"
-		}}
+		input: #GkeKubernetesServiceAccountPrincipal & {
+			"in": {
+				namespace:      "flux-system"
+				serviceAccount: "flux"
+				project: id: "oakmont-dev"
+			}
+		}
 
 		assert: input.out.data.google_project["oakmont-dev"].project_id == "oakmont-dev"
 		assert: input.val == "principal://iam.googleapis.com/projects/${data.google_project.oakmont-dev.number}/locations/global/workloadIdentityPools/oakmont-dev.svc.id.goog/subject/ns/flux-system/sa/flux"
@@ -28,18 +32,20 @@ package google
 
 #GkeServiceAccountIamMemberTests: {
 	"same-project": {
-		input: #GkeServiceAccountIamMember & {"in": {
-			name: "buildkite-trusted-validator"
-			googleServiceAccount: {
-				accountId: "ci-validator"
-				projectId: "oakmont-internal"
+		input: #GkeServiceAccountIamMember & {
+			"in": {
+				name: "buildkite-trusted-validator"
+				googleServiceAccount: {
+					accountId: "ci-validator"
+					projectId: "oakmont-internal"
+				}
+				kubernetesServiceAccount: {
+					name:      "buildkite-trusted-validator"
+					namespace: "buildkite"
+					projectId: "oakmont-internal"
+				}
 			}
-			kubernetesServiceAccount: {
-				name:      "buildkite-trusted-validator"
-				namespace: "buildkite"
-				projectId: "oakmont-internal"
-			}
-		}}
+		}
 
 		let resource = input.out.resource.google_service_account_iam_member["buildkite-trusted-validator"]
 		assert: input.ref == "google_service_account_iam_member.buildkite-trusted-validator"
@@ -49,18 +55,20 @@ package google
 	}
 
 	"cross-project": {
-		input: #GkeServiceAccountIamMember & {"in": {
-			name: "artifact-reader"
-			googleServiceAccount: {
-				accountId: "artifact-reader"
-				projectId: "identity-project"
+		input: #GkeServiceAccountIamMember & {
+			"in": {
+				name: "artifact-reader"
+				googleServiceAccount: {
+					accountId: "artifact-reader"
+					projectId: "identity-project"
+				}
+				kubernetesServiceAccount: {
+					name:      "reader"
+					namespace: "workloads"
+					projectId: "cluster-project"
+				}
 			}
-			kubernetesServiceAccount: {
-				name:      "reader"
-				namespace: "workloads"
-				projectId: "cluster-project"
-			}
-		}}
+		}
 
 		let resource = input.out.resource.google_service_account_iam_member["artifact-reader"]
 		assert: resource.service_account_id == "projects/identity-project/serviceAccounts/artifact-reader@identity-project.iam.gserviceaccount.com"
@@ -68,19 +76,21 @@ package google
 	}
 
 	"import": {
-		input: #GkeServiceAccountIamMember & {"in": {
-			#import: "projects/identity-project/serviceAccounts/artifact-reader@identity-project.iam.gserviceaccount.com roles/iam.workloadIdentityUser serviceAccount:cluster-project.svc.id.goog[workloads/reader]"
-			name:    "artifact-reader"
-			googleServiceAccount: {
-				accountId: "artifact-reader"
-				projectId: "identity-project"
+		input: #GkeServiceAccountIamMember & {
+			"in": {
+				#import: "projects/identity-project/serviceAccounts/artifact-reader@identity-project.iam.gserviceaccount.com roles/iam.workloadIdentityUser serviceAccount:cluster-project.svc.id.goog[workloads/reader]"
+				name:    "artifact-reader"
+				googleServiceAccount: {
+					accountId: "artifact-reader"
+					projectId: "identity-project"
+				}
+				kubernetesServiceAccount: {
+					name:      "reader"
+					namespace: "workloads"
+					projectId: "cluster-project"
+				}
 			}
-			kubernetesServiceAccount: {
-				name:      "reader"
-				namespace: "workloads"
-				projectId: "cluster-project"
-			}
-		}}
+		}
 
 		assert: input.out.resource.google_service_account_iam_member["artifact-reader"].#import == input.in.#import
 	}
@@ -88,47 +98,49 @@ package google
 
 #GkeClusterTests: {
 	"standard-cluster": {
-		input: #GkeCluster & {in: {
-			#imports: {
-				cluster: "projects/example/locations/us-west1/clusters/internal"
-				nodePools: "app-connector": "projects/example/locations/us-west1/clusters/internal/nodePools/app-connector"
-			}
-			name:     "internal"
-			location: "us-west1"
-			mode:     "standard"
-			networking: {
-				vpc:    "${google_compute_network.internal.self_link}"
-				subnet: "${google_compute_subnetwork.k8s.self_link}"
-				ranges: {
-					pods:     "pods"
-					services: "services"
+		input: #GkeCluster & {
+			in: {
+				#imports: {
+					cluster: "projects/example/locations/us-west1/clusters/internal"
+					nodePools: "app-connector": "projects/example/locations/us-west1/clusters/internal/nodePools/app-connector"
 				}
-				datapath: defaultSnat: false
-			}
-			access: nodeIPs: "private"
-			deletionProtection: false
-			nodePools: "gcs-init": customNodeInit: initScript: gcs: {
-				uri:        "gs://example/init.sh"
-				generation: 42
-			}
-			nodePools: "app-connector": {
-				pod: range:                                              "app-connector-pods"
-				labels: "node-restriction.kubernetes.io/oakmont-egress": "app-connector"
-				customNodeInit: {
-					dependencies: ["google_secret_manager_secret_iam_member.app-connector-init"]
-					initScript: secretManagerSecretUri: "projects/example/secrets/app-connector-init/versions/3"
+				name:     "internal"
+				location: "us-west1"
+				mode:     "standard"
+				networking: {
+					vpc:    "${google_compute_network.internal.self_link}"
+					subnet: "${google_compute_subnetwork.k8s.self_link}"
+					ranges: {
+						pods:     "pods"
+						services: "services"
+					}
+					datapath: defaultSnat: false
 				}
-				taints: [{
-					key:    "oakmont.health/app-connector"
-					value:  "true"
-					effect: "no-execute"
-				}]
-				scaling: autoscaling: {
-					min: 2
-					max: 4
+				access: nodeIPs: "private"
+				deletionProtection: false
+				nodePools: "gcs-init": customNodeInit: initScript: gcs: {
+					uri:        "gs://example/init.sh"
+					generation: 42
+				}
+				nodePools: "app-connector": {
+					pod: range:                                              "app-connector-pods"
+					labels: "node-restriction.kubernetes.io/oakmont-egress": "app-connector"
+					customNodeInit: {
+						dependencies: ["google_secret_manager_secret_iam_member.app-connector-init"]
+						initScript: secretManagerSecretUri: "projects/example/secrets/app-connector-init/versions/3"
+					}
+					taints: [{
+						key:    "oakmont.health/app-connector"
+						value:  "true"
+						effect: "no-execute"
+					}]
+					scaling: autoscaling: {
+						min: 2
+						max: 4
+					}
 				}
 			}
-		}}
+		}
 		input: out: #envName: "internal"
 
 		assert: input.out.resource.google_container_cluster.internal.initial_node_count == 1

@@ -6,15 +6,15 @@ import "encoding/json"
 
 #DependencyTests: {
 	"absent": {
-		block: {name: "example"}
+		block:    {name: "example"}
 		expected: {name: "example"}
 	}
 	"empty": {
-		block: {name: "example", #dependsOn: []}
+		block:    {name: "example", #dependsOn: []}
 		expected: {name: "example"}
 	}
 	"multiple": {
-		block: {#dependsOn: ["google_project_service.iam", "google_project.example"]}
+		block:    {#dependsOn: ["google_project_service.iam", "google_project.example"]}
 		expected: {depends_on: ["google_project.example", "google_project_service.iam"]}
 	}
 	"combined": {
@@ -25,15 +25,15 @@ import "encoding/json"
 		expected: {depends_on: ["google_project.example", "google_project_service.iam", "google_project_service.sts"]}
 	}
 	"raw-only": {
-		block: {depends_on: ["google_project_service.iam", "google_project.example"]}
+		block:    {depends_on: ["google_project_service.iam", "google_project.example"]}
 		expected: {depends_on: ["google_project_service.iam", "google_project.example"]}
 	}
 	"raw-empty": {
-		block: {#dependsOn: [], depends_on: []}
+		block:    {#dependsOn: [], depends_on: []}
 		expected: {depends_on: []}
 	}
 	"provider-alias": {
-		block: {#dependsOn: ["google_project.example"], #providerAlias: "directory"}
+		block:    {#dependsOn: ["google_project.example"], #providerAlias: "directory"}
 		expected: {depends_on: ["google_project.example"], provider: "google.directory"}
 	}
 }
@@ -41,9 +41,11 @@ import "encoding/json"
 dependencyResults: [
 	for _, test in #DependencyTests
 	for blockType in ["resource", "data", "ephemeral"] {
-		let rendered = (_#RenderTerraformInput & {in: {
-			(blockType): google_service_account: example: test.block
-		}}).out
+		let rendered = (_#RenderTerraformInput & {
+			in: {
+				(blockType): google_service_account: example: test.block
+			}
+		}).out
 		(json.Unmarshal(json.Marshal(rendered[blockType].google_service_account.example)) == test.expected) & true
 	},
 ]

@@ -4,21 +4,23 @@ package cloudflare
 
 #ZoneTests: {
 	"defaults-and-action-normalization": {
-		input: #Zone & {in: {
-			#imports: {
-				zone:           "zone-id"
-				customFirewall: "ruleset-id"
+		input: #Zone & {
+			in: {
+				#imports: {
+					zone:           "zone-id"
+					customFirewall: "ruleset-id"
+				}
+				name:      "oakmont-health"
+				zone:      "oakmont.health"
+				accountId: "account-id"
+				customFirewallRules: [{
+					ref:         "restrict-console"
+					description: "Restrict console ingress"
+					expression:  #"http.host eq "app.dev.oakmont.health" and ip.src ne 192.0.2.1"#
+					action:      "managed-challenge"
+				}]
 			}
-			name:      "oakmont-health"
-			zone:      "oakmont.health"
-			accountId: "account-id"
-			customFirewallRules: [{
-				ref:         "restrict-console"
-				description: "Restrict console ingress"
-				expression:  #"http.host eq "app.dev.oakmont.health" and ip.src ne 192.0.2.1"#
-				action:      "managed-challenge"
-			}]
-		}}
+		}
 
 		let ruleset = input.out.resource.cloudflare_ruleset["oakmont-health-custom-firewall"]
 
@@ -35,11 +37,13 @@ package cloudflare
 	}
 
 	"zone-without-ruleset": {
-		input: #Zone & {in: {
-			name:      "oakmont-health"
-			zone:      "oakmont.health"
-			accountId: "account-id"
-		}}
+		input: #Zone & {
+			in: {
+				name:      "oakmont-health"
+				zone:      "oakmont.health"
+				accountId: "account-id"
+			}
+		}
 
 		assert: input.out.resource.cloudflare_ruleset == _|_
 		assert: input.refs.customFirewall == _|_
@@ -47,13 +51,15 @@ package cloudflare
 	}
 
 	"tls-version-override-and-import": {
-		input: #Zone & {in: {
-			name:          "example-com"
-			zone:          "example.com"
-			accountId:     "account-id"
-			minTlsVersion: "1.3"
-			#imports: minTlsVersion: "zone-id/min_tls_version"
-		}}
+		input: #Zone & {
+			in: {
+				name:          "example-com"
+				zone:          "example.com"
+				accountId:     "account-id"
+				minTlsVersion: "1.3"
+				#imports: minTlsVersion: "zone-id/min_tls_version"
+			}
+		}
 
 		let setting = input.out.resource.cloudflare_zone_setting["example-com-min-tls-version"]
 		assert: setting.zone_id == "${cloudflare_zone.example-com.id}"

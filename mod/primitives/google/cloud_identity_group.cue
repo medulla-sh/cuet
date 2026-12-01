@@ -42,13 +42,15 @@ import (
 		}
 	}
 	let providerAlias = *in.#providerAlias | "default"
-	let organization = #Organization & {"in": {
-		name:   "cloud-identity-\(strings.Replace(in.domain, ".", "-", -1))-\(providerAlias)"
-		domain: in.domain
-		if in.#providerAlias != _|_ {
-			#providerAlias: in.#providerAlias
+	let organization = #Organization & {
+		"in": {
+			name:   "cloud-identity-\(strings.Replace(in.domain, ".", "-", -1))-\(providerAlias)"
+			domain: in.domain
+			if in.#providerAlias != _|_ {
+				#providerAlias: in.#providerAlias
+			}
 		}
-	}}
+	}
 	let groupEmail = ([
 		if strings.Contains(in.email, "@") {in.email},
 		if !strings.Contains(in.email, "@") {"\(in.email)@\(in.domain)"},
@@ -83,7 +85,7 @@ import (
 				#import: in.#import.group
 			}
 
-			parent: "customers/${\(organization.ref).directory_customer_id}"
+			parent:    "customers/${\(organization.ref).directory_customer_id}"
 			group_key: [{id: groupEmail}]
 			labels: {
 				"cloudidentity.googleapis.com/groups.discussion_forum": ""

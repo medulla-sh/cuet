@@ -4,15 +4,17 @@ package google
 
 #ArtifactRegistryTests: {
 	"Docker remote repository": {
-		repository: #ArtifactRegistry & {in: {
-			name:        "docker-hub"
-			location:    "us-west1"
-			description: "Docker Hub cache"
-			remoteConfig: {
-				description:      "Docker Hub upstream"
-				publicRepository: "DOCKER_HUB"
+		repository: #ArtifactRegistry & {
+			in: {
+				name:        "docker-hub"
+				location:    "us-west1"
+				description: "Docker Hub cache"
+				remoteConfig: {
+					description:      "Docker Hub upstream"
+					publicRepository: "DOCKER_HUB"
+				}
 			}
-		}}
+		}
 
 		assert: repository.out.resource.google_artifact_registry_repository["docker-hub"] == {
 			repository_id: "docker-hub"

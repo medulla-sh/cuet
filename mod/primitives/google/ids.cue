@@ -7,8 +7,8 @@ import (
 
 #CloudIdsEndpoint: {
 	in: {
-		#import?: string
-		#dependsOn: [...string]
+		#import?:     string
+		#dependsOn:   [...string]
 		name:         #RFC1035Name
 		location:     =~"^[a-z]+-[a-z]+[0-9]+-[a-z]$"
 		network:      string

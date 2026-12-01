@@ -12,22 +12,22 @@ import (
 
 #CloudRunService: {
 	in: {
-		#import?: string
+		#import?:       string
 		#ignoreChanges: [...string]
 
 		name:     string
 		location: #Region
 		image:    string
 
-		project?: string
-		ingress: or([for k, _ in #IngressTrafficMap {k}])
+		project?:        string
+		ingress:         or([for k, _ in #IngressTrafficMap {k}])
 		ingress:         _ | *"internalOnly"
 		serviceAccount?: string
 
 		containerPort: int
 
 		command?: [...string]
-		args?: [...string]
+		args?:    [...string]
 
 		env: {[string]: string}
 		secretEnv: [...{

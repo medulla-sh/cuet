@@ -4,18 +4,20 @@ package github
 
 #RepositoryTests: {
 	"omits-allowed-actions-when-disabled": {
-		input: #Repository & {in: {
-			name:          "oakmont"
-			visibility:    "private"
-			defaultBranch: "main"
-			features: {}
-			merge: {}
-			actions: {
-				enabled: false
-				allowed: "selected"
-				selected: patterns: ["actions/checkout@*"]
+		input: #Repository & {
+			in: {
+				name:          "oakmont"
+				visibility:    "private"
+				defaultBranch: "main"
+				features:      {}
+				merge:         {}
+				actions: {
+					enabled: false
+					allowed: "selected"
+					selected: patterns: ["actions/checkout@*"]
+				}
 			}
-		}}
+		}
 
 		let permissions = input.out.resource.github_actions_repository_permissions.oakmont
 
@@ -25,22 +27,24 @@ package github
 	}
 
 	"renders-selected-actions-when-enabled": {
-		input: #Repository & {in: {
-			name:          "oakmont"
-			visibility:    "private"
-			defaultBranch: "main"
-			features: {}
-			merge: {}
-			actions: {
-				enabled: true
-				allowed: "selected"
-				selected: {
-					githubOwned: false
-					verified:    true
-					patterns: ["actions/checkout@*"]
+		input: #Repository & {
+			in: {
+				name:          "oakmont"
+				visibility:    "private"
+				defaultBranch: "main"
+				features:      {}
+				merge:         {}
+				actions: {
+					enabled: true
+					allowed: "selected"
+					selected: {
+						githubOwned: false
+						verified:    true
+						patterns:    ["actions/checkout@*"]
+					}
 				}
 			}
-		}}
+		}
 
 		let permissions = input.out.resource.github_actions_repository_permissions.oakmont
 
@@ -49,27 +53,29 @@ package github
 		assert: permissions.allowed_actions_config == {
 			github_owned_allowed: false
 			verified_allowed:     true
-			patterns_allowed: ["actions/checkout@*"]
+			patterns_allowed:     ["actions/checkout@*"]
 		}
 	}
 
 	"renders-ruleset-with-user-bypass": {
-		input: #Repository & {in: {
-			name:          "oakmont"
-			visibility:    "private"
-			defaultBranch: "main"
-			features: {}
-			merge: {}
-			rulesets: "protect-main": {
-				#import: "oakmont:1234"
-				branches: {
-					include: ["~DEFAULT_BRANCH"]
-					exclude: []
+		input: #Repository & {
+			in: {
+				name:          "oakmont"
+				visibility:    "private"
+				defaultBranch: "main"
+				features:      {}
+				merge:         {}
+				rulesets: "protect-main": {
+					#import: "oakmont:1234"
+					branches: {
+						include: ["~DEFAULT_BRANCH"]
+						exclude: []
+					}
+					bypassActors: [{user: "mezuzza"}]
+					rules: preventUpdates: true
 				}
-				bypassActors: [{user: "mezuzza"}]
-				rules: preventUpdates: true
 			}
-		}}
+		}
 
 		let ruleset = input.out.resource.github_repository_ruleset["protect-main"]
 
@@ -95,22 +101,24 @@ package github
 	}
 
 	"resolves-github-app": {
-		input: #Repository & {in: {
-			name:          "oakmont"
-			visibility:    "private"
-			defaultBranch: "main"
-			features: {}
-			merge: {}
-			rulesets: "protect-releases": {
-				name: "Protect releases"
-				tags: {
-					include: ["refs/tags/v*"]
-					exclude: []
+		input: #Repository & {
+			in: {
+				name:          "oakmont"
+				visibility:    "private"
+				defaultBranch: "main"
+				features:      {}
+				merge:         {}
+				rulesets: "protect-releases": {
+					name: "Protect releases"
+					tags: {
+						include: ["refs/tags/v*"]
+						exclude: []
+					}
+					bypassActors: [{app: "oakmont-mergequeue"}]
+					rules:        {}
 				}
-				bypassActors: [{app: "oakmont-mergequeue"}]
-				rules: {}
 			}
-		}}
+		}
 
 		let ruleset = input.out.resource.github_repository_ruleset["protect-releases"]
 

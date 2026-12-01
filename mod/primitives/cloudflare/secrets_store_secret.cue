@@ -10,9 +10,9 @@ import "list"
 		storeId:    string & !=""
 		secretName: string & !=""
 		secretName: _ | *name
-		scopes: [..."workers" | "ai_gateway" | "dex" | "access"] & list.MinItems(1)
-		value:    string
-		comment?: string
+		scopes:     [..."workers" | "ai_gateway" | "dex" | "access"] & list.MinItems(1)
+		value:      string
+		comment?:   string
 	}
 
 	ref: "cloudflare_secrets_store_secret.\(in.name)"

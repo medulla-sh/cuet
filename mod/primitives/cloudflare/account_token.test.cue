@@ -4,24 +4,26 @@ package cloudflare
 
 #AccountTokenTests: {
 	"resolves-scoped-permission-names": {
-		input: #AccountToken & {in: {
-			#import:   "token-id"
-			name:      "example"
-			accountId: "account-id"
-			policies: [{
-				permissions: account: ["Account API Tokens Read"]
-				resources: {
-					scope: "account"
-					id:    "account-id"
-				}
-			}, {
-				permissions: zone: ["DNS Write", "Zone Read"]
-				resources: {
-					scope: "zone"
-					id:    #"${data.terraform_remote_state.dns.outputs["zone-id"]}"#
-				}
-			}]
-		}}
+		input: #AccountToken & {
+			in: {
+				#import:   "token-id"
+				name:      "example"
+				accountId: "account-id"
+				policies: [{
+					permissions: account: ["Account API Tokens Read"]
+					resources: {
+						scope: "account"
+						id:    "account-id"
+					}
+				}, {
+					permissions: zone: ["DNS Write", "Zone Read"]
+					resources: {
+						scope: "zone"
+						id:    #"${data.terraform_remote_state.dns.outputs["zone-id"]}"#
+					}
+				}]
+			}
+		}
 
 		let token = input.out.resource.cloudflare_account_token.example
 

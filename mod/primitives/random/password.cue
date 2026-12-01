@@ -22,7 +22,7 @@ import T "github.com/medulla-sh/cuet"
 		special: _ | *true
 
 		overrideSpecial?: string
-		keepers: {[string]: string}
+		keepers:          {[string]: string}
 	}
 
 	ref: "random_password.\(in.name)"

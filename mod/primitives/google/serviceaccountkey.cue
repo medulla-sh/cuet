@@ -4,7 +4,7 @@ import T "github.com/medulla-sh/cuet"
 
 #ServiceAccountKey: {
 	in: {
-		#import?: string
+		#import?:    string
 		#dependsOn?: [...string]
 
 		name:             string

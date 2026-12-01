@@ -18,7 +18,7 @@ import (
 	effect: _ | *"allow"
 	permissions: {
 		account: [...string]
-		zone: [...string]
+		zone:    [...string]
 	}
 	resources: {
 		scope: "account" | "zone" | "accountZones"
@@ -71,7 +71,7 @@ import (
 					},
 					json.Marshal(policy.resources.id),
 				][0]
-				effect: policy.effect
+				effect:            policy.effect
 				permission_groups: [_, ...]
 				permission_groups: [
 					for scope, permissions in policy.permissions
@@ -85,9 +85,11 @@ import (
 						json.Marshal({("com.cloudflare.api.account.\(policy.resources.id)"): "*"})
 					},
 					if policy.resources.scope == "accountZones" {
-						json.Marshal({("com.cloudflare.api.account.\(policy.resources.id)"): {
-							"com.cloudflare.api.account.zone.*": "*"
-						}})
+						json.Marshal({
+							("com.cloudflare.api.account.\(policy.resources.id)"): {
+								"com.cloudflare.api.account.zone.*": "*"
+							}
+						})
 					},
 					if policy.resources.scope == "zone" {
 						#"${jsonencode({(format("com.cloudflare.api.account.zone.%s", \#(resourceIdExpression))): "*"})}"#

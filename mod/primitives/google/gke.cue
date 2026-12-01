@@ -189,10 +189,12 @@ import (
 			if in.project.id != _|_ {in.project.id},
 			"${data.google_project.\(projectDataName).project_id}",
 		][0]
-		let principal = #WorkloadIdentityPrincipal & {"in": {
-			poolName: "projects/${data.google_project.\(projectDataName).number}/locations/global/workloadIdentityPools/\(projectId).svc.id.goog"
-			subject:  "ns/\(in.namespace)/sa/\(in.serviceAccount)"
-		}}
+		let principal = #WorkloadIdentityPrincipal & {
+			"in": {
+				poolName: "projects/${data.google_project.\(projectDataName).number}/locations/global/workloadIdentityPools/\(projectId).svc.id.goog"
+				subject:  "ns/\(in.namespace)/sa/\(in.serviceAccount)"
+			}
+		}
 
 		#val: principal.val
 
@@ -223,16 +225,18 @@ import (
 
 	let gsa = in.googleServiceAccount
 	let ksa = in.kubernetesServiceAccount
-	let iamMember = #ServiceAccountIamMember & {"in": {
-		if in.#import != _|_ {
-			#import: in.#import
-		}
+	let iamMember = #ServiceAccountIamMember & {
+		"in": {
+			if in.#import != _|_ {
+				#import: in.#import
+			}
 
-		name:             in.name
-		serviceAccountId: "projects/\(gsa.projectId)/serviceAccounts/\(gsa.accountId)@\(gsa.projectId).iam.gserviceaccount.com"
-		role:             "roles/iam.workloadIdentityUser"
-		member:           "serviceAccount:\(ksa.projectId).svc.id.goog[\(ksa.namespace)/\(ksa.name)]"
-	}}
+			name:             in.name
+			serviceAccountId: "projects/\(gsa.projectId)/serviceAccounts/\(gsa.accountId)@\(gsa.projectId).iam.gserviceaccount.com"
+			role:             "roles/iam.workloadIdentityUser"
+			member:           "serviceAccount:\(ksa.projectId).svc.id.goog[\(ksa.namespace)/\(ksa.name)]"
+		}
+	}
 
 	ref: iamMember.ref
 	out: iamMember.out

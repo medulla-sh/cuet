@@ -4,13 +4,15 @@ package github
 
 #IssueLabelTests: {
 	"renders-label": {
-		input: #IssueLabel & {in: {
-			#import:     "oakmont:merge-ready"
-			repository:  "${github_repository.oakmont.name}"
-			name:        "merge-ready"
-			color:       "0e8A16"
-			description: "Ready for the external merge queue"
-		}}
+		input: #IssueLabel & {
+			in: {
+				#import:     "oakmont:merge-ready"
+				repository:  "${github_repository.oakmont.name}"
+				name:        "merge-ready"
+				color:       "0e8A16"
+				description: "Ready for the external merge queue"
+			}
+		}
 
 		let label = input.out.resource.github_issue_label["merge-ready"]
 
@@ -23,11 +25,13 @@ package github
 	}
 
 	"omits-optional-values": {
-		input: #IssueLabel & {in: {
-			repository: "oakmont"
-			name:       "triage"
-			color:      "FFFFFF"
-		}}
+		input: #IssueLabel & {
+			in: {
+				repository: "oakmont"
+				name:       "triage"
+				color:      "FFFFFF"
+			}
+		}
 
 		let label = input.out.resource.github_issue_label.triage
 
@@ -36,12 +40,14 @@ package github
 	}
 
 	"supports-distinct-resource-name": {
-		input: #IssueLabel & {in: {
-			repository:   "oakmont"
-			name:         "priority: high"
-			resourceName: "priority-high"
-			color:        "B60205"
-		}}
+		input: #IssueLabel & {
+			in: {
+				repository:   "oakmont"
+				name:         "priority: high"
+				resourceName: "priority-high"
+				color:        "B60205"
+			}
+		}
 
 		let label = input.out.resource.github_issue_label["priority-high"]
 

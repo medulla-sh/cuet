@@ -26,18 +26,18 @@ package cuet
 #TerraformInput: {
 	#module: string
 	#backendConfigs: [string]: [string]: {...}
-	#backendConfigs: _ | *{}
-	#envName: string
-	#env:     _
+	#backendConfigs:      _ | *{}
+	#envName:             string
+	#env:                 _
 	#historicalResources: [...#HistoricalResource]
 	#historicalResources: _ | *[]
-	#provider?:      string
-	#providerAlias?: string
-	#import?:        string
-	#history?: [...string]
+	#provider?:           string
+	#providerAlias?:      string
+	#import?:             string
+	#history?:            [...string]
 
 	resource?: [string]: [string]: {
-		#history?: [...#TerraformResourceHistoryEntry]
+		#history?:   [...#TerraformResourceHistoryEntry]
 		#dependsOn?: [...string]
 		...
 	}
@@ -88,7 +88,7 @@ package cuet
 
 	resource?: [string]: [string]: {...}
 
-	data?: [string]: [string]: {...}
+	data?: [string]: [string]:      {...}
 	ephemeral?: [string]: [string]: {...}
 
 	variable?: [string]: {

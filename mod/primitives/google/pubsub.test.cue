@@ -4,13 +4,15 @@ package google
 
 #PubSubTests: {
 	"topic": {
-		input: #PubSubTopic & {in: {
-			name: "gcr"
-			project: {
-				name: "internal"
-				id:   "oakmont-internal"
+		input: #PubSubTopic & {
+			in: {
+				name: "gcr"
+				project: {
+					name: "internal"
+					id:   "oakmont-internal"
+				}
 			}
-		}}
+		}
 
 		assert: input.out.resource.google_pubsub_topic.gcr == {
 			name:    "gcr"
@@ -19,15 +21,17 @@ package google
 	}
 
 	"push-identity": {
-		input: #PubSubPushIdentity & {in: {
-			name:        "artifact_registry_events"
-			accountId:   "artifact-registry-events"
-			displayName: "Artifact Registry event delivery"
-			project: {
-				name: "internal"
-				id:   "oakmont-internal"
+		input: #PubSubPushIdentity & {
+			in: {
+				name:        "artifact_registry_events"
+				accountId:   "artifact-registry-events"
+				displayName: "Artifact Registry event delivery"
+				project: {
+					name: "internal"
+					id:   "oakmont-internal"
+				}
 			}
-		}}
+		}
 
 		let iam = input.out.resource.google_service_account_iam_member["artifact_registry_events-token-creator"]
 		assert: input.ref == "google_service_account.artifact_registry_events"
@@ -39,13 +43,15 @@ package google
 	}
 
 	"push-subscription": {
-		input: #PubSubPushSubscription & {in: {
-			name:  "flux-dev"
-			topic: "projects/example/topics/gcr"
-			project: name: "internal"
-			endpoint:            "https://flux.example/hook/token"
-			serviceAccountEmail: "events@example.iam.gserviceaccount.com"
-		}}
+		input: #PubSubPushSubscription & {
+			in: {
+				name:  "flux-dev"
+				topic: "projects/example/topics/gcr"
+				project: name: "internal"
+				endpoint:            "https://flux.example/hook/token"
+				serviceAccountEmail: "events@example.iam.gserviceaccount.com"
+			}
+		}
 
 		let subscription = input.out.resource.google_pubsub_subscription["flux-dev"]
 		assert: subscription.push_config == {
@@ -61,28 +67,32 @@ package google
 		}
 	}
 	"push-subscription-unwrapped": {
-		input: #PubSubPushSubscription & {in: {
-			name:  "flux-dev"
-			topic: "projects/example/topics/gcr"
-			project: name: "internal"
-			endpoint:            "https://flux.example/hook/token"
-			serviceAccountEmail: "events@example.iam.gserviceaccount.com"
-			payloadUnwrapping: {}
-		}}
+		input: #PubSubPushSubscription & {
+			in: {
+				name:  "flux-dev"
+				topic: "projects/example/topics/gcr"
+				project: name: "internal"
+				endpoint:            "https://flux.example/hook/token"
+				serviceAccountEmail: "events@example.iam.gserviceaccount.com"
+				payloadUnwrapping:   {}
+			}
+		}
 
 		assert: input.out.resource.google_pubsub_subscription["flux-dev"].push_config.no_wrapper == {
 			write_metadata: false
 		}
 	}
 	"push-subscription-unwrapped-with-metadata": {
-		input: #PubSubPushSubscription & {in: {
-			name:  "flux-dev"
-			topic: "projects/example/topics/gcr"
-			project: name: "internal"
-			endpoint:            "https://flux.example/hook/token"
-			serviceAccountEmail: "events@example.iam.gserviceaccount.com"
-			payloadUnwrapping: writeMetadata: true
-		}}
+		input: #PubSubPushSubscription & {
+			in: {
+				name:  "flux-dev"
+				topic: "projects/example/topics/gcr"
+				project: name: "internal"
+				endpoint:            "https://flux.example/hook/token"
+				serviceAccountEmail: "events@example.iam.gserviceaccount.com"
+				payloadUnwrapping: writeMetadata: true
+			}
+		}
 
 		assert: input.out.resource.google_pubsub_subscription["flux-dev"].push_config.no_wrapper == {
 			write_metadata: true

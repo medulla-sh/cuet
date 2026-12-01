@@ -17,14 +17,16 @@ package cloudflare
 		assert: input.out.output == _|_
 	}
 	"local-with-import-and-distinct-name": {
-		input: #Tunnel & {in: {
-			name:         "example"
-			accountId:    "account-id"
-			tunnelName:   "example-dev"
-			configSource: "local"
-			tunnelSecret: "${random_bytes.tunnel.base64}"
-			#import:      "account-id/tunnel-id"
-		}}
+		input: #Tunnel & {
+			in: {
+				name:         "example"
+				accountId:    "account-id"
+				tunnelName:   "example-dev"
+				configSource: "local"
+				tunnelSecret: "${random_bytes.tunnel.base64}"
+				#import:      "account-id/tunnel-id"
+			}
+		}
 
 		let tunnel = input.out.resource.cloudflare_zero_trust_tunnel_cloudflared.example
 
@@ -35,11 +37,13 @@ package cloudflare
 	}
 	"token-composes-with-tunnel": {
 		let tunnel = #Tunnel & {in: {name: "example", accountId: "account-id"}}
-		input: #TunnelToken & {in: {
-			name:      "connector"
-			accountId: tunnel.in.accountId
-			tunnelId:  "${\(tunnel.ref).id}"
-		}}
+		input: #TunnelToken & {
+			in: {
+				name:      "connector"
+				accountId: tunnel.in.accountId
+				tunnelId:  "${\(tunnel.ref).id}"
+			}
+		}
 
 		let token = input.out.data.cloudflare_zero_trust_tunnel_cloudflared_token.connector
 

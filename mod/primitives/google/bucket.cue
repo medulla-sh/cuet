@@ -29,12 +29,12 @@ import (
 				customTimeBefore?:        string
 				daysSinceCustomTime?:     int & >=0
 				daysSinceNoncurrentTime?: int & >=0
-				matchesPrefix?: [...string]
-				matchesStorageClass?: [...string]
-				matchesSuffix?: [...string]
-				noncurrentTimeBefore?: string
-				numNewerVersions?:     int & >=0
-				withState?:            "ANY" | "LIVE" | "ARCHIVED"
+				matchesPrefix?:           [...string]
+				matchesStorageClass?:     [...string]
+				matchesSuffix?:           [...string]
+				noncurrentTimeBefore?:    string
+				numNewerVersions?:        int & >=0
+				withState?:               "ANY" | "LIVE" | "ARCHIVED"
 			}
 		}]
 		lifecycleRules: _ | *[]
@@ -111,20 +111,22 @@ import (
 		}
 
 		for principalName, principal in in.principals {
-			let iamMember = #BucketIamMember & {"in": {
-				if principal.name != _|_ {
-					name: principal.name
+			let iamMember = #BucketIamMember & {
+				"in": {
+					if principal.name != _|_ {
+						name: principal.name
+					}
+					if principal.name == _|_ {
+						name: "\(in.name)-\(principalName)"
+					}
+					bucket: "${\(ref).name}"
+					role:   principal.role
+					member: principal.member
+					if principal.#import != _|_ {
+						#import: principal.#import
+					}
 				}
-				if principal.name == _|_ {
-					name: "\(in.name)-\(principalName)"
-				}
-				bucket: "${\(ref).name}"
-				role:   principal.role
-				member: principal.member
-				if principal.#import != _|_ {
-					#import: principal.#import
-				}
-			}}
+			}
 			iamMember.out
 		}
 	}

@@ -4,18 +4,20 @@ package google
 
 #NetworkTests: {
 	"private-service-access": {
-		input: #Network & {in: {
-			#import: {
-				network: "projects/example/global/networks/dev"
+		input: #Network & {
+			in: {
+				#import: {
+					network: "projects/example/global/networks/dev"
+					privateServiceAccess: "google-services": {
+						address: "projects/example/global/addresses/google-services"
+					}
+				}
+				name: "dev"
 				privateServiceAccess: "google-services": {
-					address: "projects/example/global/addresses/google-services"
+					cidr: "10.250.0.0/16"
 				}
 			}
-			name: "dev"
-			privateServiceAccess: "google-services": {
-				cidr: "10.250.0.0/16"
-			}
-		}}
+		}
 
 		assert: input.out.resource.google_compute_network.dev.#import == "projects/example/global/networks/dev"
 		assert: input.out.resource.google_compute_global_address["google-services"] == {
@@ -28,8 +30,8 @@ package google
 			network:       "${google_compute_network.dev.id}"
 		}
 		assert: input.out.resource.google_service_networking_connection["google-services"] == {
-			network: "${google_compute_network.dev.id}"
-			service: "servicenetworking.googleapis.com"
+			network:                 "${google_compute_network.dev.id}"
+			service:                 "servicenetworking.googleapis.com"
 			reserved_peering_ranges: ["${google_compute_global_address.google-services.name}"]
 		}
 		assert: input.refs.privateServiceAccess["google-services"] == {
@@ -39,45 +41,49 @@ package google
 	}
 
 	"non-overlapping-ranges": {
-		input: #Network & {in: {
-			name: "dev"
-			privateServiceAccess: "google-services": {
-				cidr: "10.250.0.0/16"
+		input: #Network & {
+			in: {
+				name: "dev"
+				privateServiceAccess: "google-services": {
+					cidr: "10.250.0.0/16"
+				}
+				subnets: k8s: {
+					region:       "us-west1"
+					primaryRange: "nodes"
+					cidrs: nodes: "10.100.0.0/22"
+				}
 			}
-			subnets: k8s: {
-				region:       "us-west1"
-				primaryRange: "nodes"
-				cidrs: nodes: "10.100.0.0/22"
-			}
-		}}
+		}
 
 		assert: input.out.resource.google_compute_global_address["google-services"].address == "10.250.0.0"
 	}
 
 	"private-connectivity": {
-		input: #Network & {in: {
-			name: "internal"
-			subnets: k8s: {
-				region:       "us-west1"
-				primaryRange: "nodes"
-				cidrs: nodes: "10.200.0.0/22"
+		input: #Network & {
+			in: {
+				name: "internal"
+				subnets: k8s: {
+					region:       "us-west1"
+					primaryRange: "nodes"
+					cidrs: nodes: "10.200.0.0/22"
+				}
+				peerings: "internal-to-dev": {
+					peerNetwork: "projects/example/global/networks/dev"
+				}
+				internalAddresses: "us-west1": "step-ca": {
+					subnet: "k8s"
+				}
+				firewallRules: "allow-dev-to-step-ca": {
+					direction:    "ingress"
+					sourceRanges: ["10.100.0.0/22", "10.100.64.0/18"]
+					destinationAddresses: [{
+						region: "us-west1"
+						name:   "step-ca"
+					}]
+					protocols: tcp: port: 9000
+				}
 			}
-			peerings: "internal-to-dev": {
-				peerNetwork: "projects/example/global/networks/dev"
-			}
-			internalAddresses: "us-west1": "step-ca": {
-				subnet: "k8s"
-			}
-			firewallRules: "allow-dev-to-step-ca": {
-				direction: "ingress"
-				sourceRanges: ["10.100.0.0/22", "10.100.64.0/18"]
-				destinationAddresses: [{
-					region: "us-west1"
-					name:   "step-ca"
-				}]
-				protocols: tcp: port: 9000
-			}
-		}}
+		}
 
 		assert: input.out.resource.google_compute_network_peering["internal-to-dev"] == {
 			name:                 "internal-to-dev"
@@ -93,13 +99,13 @@ package google
 			subnetwork:   "${google_compute_subnetwork.k8s.id}"
 		}
 		assert: input.out.resource.google_compute_firewall["allow-dev-to-step-ca"] == {
-			name:      "allow-dev-to-step-ca"
-			network:   "${google_compute_network.internal.id}"
-			direction: "INGRESS"
-			priority:  1000
-			source_ranges: ["10.100.0.0/22", "10.100.64.0/18"]
+			name:               "allow-dev-to-step-ca"
+			network:            "${google_compute_network.internal.id}"
+			direction:          "INGRESS"
+			priority:           1000
+			source_ranges:      ["10.100.0.0/22", "10.100.64.0/18"]
 			destination_ranges: ["${google_compute_address.us-west1__step-ca.address}/32"]
-			allow: [{protocol: "tcp", ports: ["9000"]}]
+			allow:              [{protocol: "tcp", ports: ["9000"]}]
 			log_config: metadata: "INCLUDE_ALL_METADATA"
 		}
 		assert: input.refs.internalAddresses["us-west1"]["step-ca"] == "google_compute_address.us-west1__step-ca"
@@ -109,7 +115,7 @@ package google
 		input: {
 			name: "internal"
 			firewallRules: ca: {
-				direction: "ingress"
+				direction:    "ingress"
 				sourceRanges: ["10.100.0.0/22"]
 				destinationAddresses: [{
 					region: "us-west1"
@@ -123,18 +129,20 @@ package google
 	}
 
 	"egress-firewall": {
-		input: #Network & {in: {
-			name: "internal"
-			firewallRules: "deny-internal-to-dev": {
-				direction: "egress"
-				action:    "deny"
-				destinationRanges: ["10.100.0.0/22"]
-				protocols: {
-					all: {}
-					icmp: {}
+		input: #Network & {
+			in: {
+				name: "internal"
+				firewallRules: "deny-internal-to-dev": {
+					direction:         "egress"
+					action:            "deny"
+					destinationRanges: ["10.100.0.0/22"]
+					protocols: {
+						all:  {}
+						icmp: {}
+					}
 				}
 			}
-		}}
+		}
 
 		let firewall = input.out.resource.google_compute_firewall["deny-internal-to-dev"]
 
@@ -147,7 +155,7 @@ package google
 		input: {
 			name: "internal"
 			firewallRules: ingress: {
-				direction: "ingress"
+				direction:    "ingress"
 				sourceRanges: ["10.100.0.0/22"]
 				protocols: gre: {}
 			}
@@ -160,9 +168,9 @@ package google
 		input: {
 			name: "internal"
 			firewallRules: ingress: {
-				direction: "ingress"
+				direction:    "ingress"
 				sourceRanges: ["10.100.0.0/22"]
-				protocols: {}
+				protocols:    {}
 			}
 		}
 
@@ -184,31 +192,33 @@ package google
 	}
 
 	"source-based-rule": {
-		input: #Network & {in: {
-			name: "internal"
-			subnets: k8s: {
-				region:       "us-west1"
-				primaryRange: "nodes"
-				cidrs: nodes: "10.200.0.0/22"
-			}
-			publicNats: "us-west1": "internal-us-west1": {
-				#history: {
-					router: ["internal-us-west1"]
-					nat: ["internal-us-west1"]
+		input: #Network & {
+			in: {
+				name: "internal"
+				subnets: k8s: {
+					region:       "us-west1"
+					primaryRange: "nodes"
+					cidrs: nodes: "10.200.0.0/22"
 				}
-				subnets: k8s: {}
-				addresses: {
-					"internal-default": {}
-					"internal-connector": {}
+				publicNats: "us-west1": "internal-us-west1": {
+					#history: {
+						router: ["internal-us-west1"]
+						nat:    ["internal-us-west1"]
+					}
+					subnets: k8s: {}
+					addresses: {
+						"internal-default":   {}
+						"internal-connector": {}
+					}
+					defaultAddresses: ["internal-default"]
+					rules: [{
+						ruleNumber:      100
+						match:           "inIpRange(source.ip, '10.200.128.0/24')"
+						activeAddresses: ["internal-connector"]
+					}]
 				}
-				defaultAddresses: ["internal-default"]
-				rules: [{
-					ruleNumber: 100
-					match:      "inIpRange(source.ip, '10.200.128.0/24')"
-					activeAddresses: ["internal-connector"]
-				}]
 			}
-		}}
+		}
 
 		let resourceName = "us-west1__internal-us-west1"
 		let natResource = input.out.resource.google_compute_router_nat[resourceName]
@@ -237,25 +247,27 @@ package google
 	}
 
 	"region-and-name-identity": {
-		input: #Network & {in: {
-			name: "global"
-			subnets: {
-				west: {
-					region:       "us-west1"
-					primaryRange: "primary"
-					cidrs: primary: "10.0.0.0/24"
+		input: #Network & {
+			in: {
+				name: "global"
+				subnets: {
+					west: {
+						region:       "us-west1"
+						primaryRange: "primary"
+						cidrs: primary: "10.0.0.0/24"
+					}
+					east: {
+						region:       "us-east1"
+						primaryRange: "primary"
+						cidrs: primary: "10.0.1.0/24"
+					}
 				}
-				east: {
-					region:       "us-east1"
-					primaryRange: "primary"
-					cidrs: primary: "10.0.1.0/24"
+				publicNats: {
+					"us-west1": default: subnets: west: {}
+					"us-east1": default: subnets: east: {}
 				}
 			}
-			publicNats: {
-				"us-west1": default: subnets: west: {}
-				"us-east1": default: subnets: east: {}
-			}
-		}}
+		}
 
 		assert: input.refs.publicNats["us-west1"].default.nat == "google_compute_router_nat.us-west1__default"
 		assert: input.refs.publicNats["us-east1"].default.nat == "google_compute_router_nat.us-east1__default"
@@ -270,7 +282,7 @@ package google
 				cidrs: primary: "10.0.0.0/24"
 			}
 			publicNats: "us-west1": {
-				first: subnets: k8s: {}
+				first: subnets: k8s:  {}
 				second: subnets: k8s: {}
 			}
 		}
@@ -287,7 +299,7 @@ package google
 				cidrs: primary: "10.0.0.0/24"
 			}
 			publicNats: "us-west1": default: subnets: k8s: {
-				sourceIpRanges: ["list-of-secondary-ip-ranges"]
+				sourceIpRanges:      ["list-of-secondary-ip-ranges"]
 				secondaryRangeNames: ["missing"]
 			}
 		}
@@ -296,20 +308,22 @@ package google
 	}
 
 	"dynamic-port-allocation-boundaries": {
-		input: #Network & {in: {
-			name: "internal"
-			subnets: k8s: {
-				region:       "us-west1"
-				primaryRange: "primary"
-				cidrs: primary: "10.0.0.0/24"
+		input: #Network & {
+			in: {
+				name: "internal"
+				subnets: k8s: {
+					region:       "us-west1"
+					primaryRange: "primary"
+					cidrs: primary: "10.0.0.0/24"
+				}
+				publicNats: "us-west1": default: {
+					subnets: k8s: {}
+					minPortsPerVm:               32
+					enableDynamicPortAllocation: true
+					maxPortsPerVm:               65536
+				}
 			}
-			publicNats: "us-west1": default: {
-				subnets: k8s: {}
-				minPortsPerVm:               32
-				enableDynamicPortAllocation: true
-				maxPortsPerVm:               65536
-			}
-		}}
+		}
 
 		let nat = input.out.resource.google_compute_router_nat["us-west1__default"]
 

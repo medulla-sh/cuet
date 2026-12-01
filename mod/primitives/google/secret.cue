@@ -14,8 +14,8 @@ import (
 		secretId:               string
 		value?:                 string
 		versionDeletionPolicy?: "DELETE" | "DISABLE" | "ABANDON" | "PREVENT"
-		accessors: {[string]: string}
-		annotations: {[string]: string}
+		accessors:              {[string]: string}
+		annotations:            {[string]: string}
 	}
 	ref: "google_secret_manager_secret.\(in.name)"
 	out: T.#TerraformInput & {
