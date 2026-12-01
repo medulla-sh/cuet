@@ -75,6 +75,12 @@ fn run_from(
         Commands::Migrate { command } => {
             run_target_command(cli, TargetCommand::Migrate(command), current_dir, output)
         }
+        Commands::MigrationTofu {
+            tf_bin,
+            source_dir,
+            args,
+        } => crate::migration_state::run_tfmigrate_terraform(tf_bin, source_dir, current_dir, args)
+            .map(Some),
     }
 }
 

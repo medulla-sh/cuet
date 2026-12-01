@@ -591,25 +591,40 @@ pub fn run_tfmigrate(
     logger: &Logger,
     tfmigrate_bin: &Path,
     tf_bin: &Path,
+    source_dir: Option<&Path>,
     operation: &str,
     args: &[String],
     output_dir: &Path,
     migration: &impl serde::Serialize,
     timeout: Option<Duration>,
 ) -> Result<ExitStatus> {
+    let path_arg = |path: &Path| {
+        path.to_str()
+            .map(str::to_owned)
+            .ok_or_else(|| miette::miette!("TFMIGRATE_EXEC_PATH requires UTF-8 paths"))
+    };
+    let tf_bin = path_arg(tf_bin)?;
+    let tf_argv = if let Some(source_dir) = source_dir {
+        vec![
+            path_arg(&std::env::current_exe().into_diagnostic()?)?,
+            "__migration-tofu".into(),
+            tf_bin,
+            path_arg(&source_dir.canonicalize().into_diagnostic()?)?,
+            "--".into(),
+        ]
+    } else {
+        vec![tf_bin]
+    };
     let migration_file = output_dir.join(TFMIGRATE_FILE_NAME);
     let migration_file = std::fs::File::create(&migration_file).into_diagnostic()?;
     serde_json::to_writer_pretty(migration_file, migration).into_diagnostic()?;
-    let tf_command = shell_words::join([tf_bin
-        .to_str()
-        .ok_or_else(|| miette::miette!("Terraform binary path must be valid UTF-8"))?]);
     let mut command = Command::new(tfmigrate_bin);
     command
         .current_dir(output_dir)
         .arg(operation)
         .args(args)
         .arg(TFMIGRATE_FILE_NAME)
-        .env("TFMIGRATE_EXEC_PATH", tf_command)
+        .env("TFMIGRATE_EXEC_PATH", shell_words::join(tf_argv))
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
@@ -905,7 +920,8 @@ cp "$3" '{}'
         let status = run_tfmigrate(
             &Logger::new(false),
             &tfmigrate_bin,
-            Path::new("/tools/tofu"),
+            Path::new("/tools with spaces/tofu"),
+            None,
             "plan",
             &["--out=migration.tfplan".to_owned()],
             &output_dir,
@@ -917,7 +933,7 @@ cp "$3" '{}'
         assert_eq!(
             fs::read_to_string(invocation).into_diagnostic()?,
             format!(
-                "plan --out=migration.tfplan tfmigrate.json\n/tools/tofu\n{}\n",
+                "plan --out=migration.tfplan tfmigrate.json\n'/tools with spaces/tofu'\n{}\n",
                 output_dir.display()
             )
         );

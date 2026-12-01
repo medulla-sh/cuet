@@ -9,6 +9,7 @@ mod completions;
 mod environment;
 mod execution;
 mod migration;
+mod migration_state;
 mod progress;
 mod reconciliation;
 mod terraform;

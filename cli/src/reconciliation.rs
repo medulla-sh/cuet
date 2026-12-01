@@ -123,29 +123,28 @@ struct EnvironmentState {
 }
 
 #[derive(Deserialize)]
-struct PulledState {
-    #[serde(rename = "version")]
-    _version: u64,
+pub struct PulledState {
+    pub version: u64,
     #[serde(default)]
-    resources: Vec<StateResource>,
+    pub resources: Vec<StateResource>,
     #[serde(default)]
     outputs: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum StateResourceMode {
+pub enum StateResourceMode {
     Managed,
     Data,
 }
 
 #[derive(Deserialize)]
-struct StateResource {
-    mode: StateResourceMode,
+pub struct StateResource {
+    pub mode: StateResourceMode,
     #[serde(rename = "type")]
-    resource_type: String,
-    name: String,
-    module: Option<String>,
+    pub resource_type: String,
+    pub name: String,
+    pub module: Option<String>,
     provider: String,
 }
 
@@ -194,7 +193,7 @@ fn inspect_state(
     })
 }
 
-fn historical_resource(resource: &StateResource) -> Result<HistoricalResource> {
+pub fn historical_resource(resource: &StateResource) -> Result<HistoricalResource> {
     let prefix = resource
         .module
         .as_deref()
@@ -222,10 +221,7 @@ fn historical_provider(resource: &StateResource) -> Result<HistoricalProvider> {
     let (source, suffix) = address
         .split_once("\"]")
         .ok_or_else(|| miette::miette!("OpenTofu returned invalid provider address"))?;
-    let source = source
-        .strip_prefix("registry.opentofu.org/")
-        .or_else(|| source.strip_prefix("registry.terraform.io/"))
-        .unwrap_or(source);
+    let source = normalize_provider_source(source);
     let source_parts = source.split('/').collect::<Vec<_>>();
     if source != "terraform.io/builtin/terraform"
         && (!matches!(source_parts.len(), 2 | 3) || source_parts.iter().any(|part| part.is_empty()))
@@ -244,6 +240,13 @@ fn historical_provider(resource: &StateResource) -> Result<HistoricalProvider> {
         source: source.to_owned(),
         alias: alias.to_owned(),
     })
+}
+
+pub fn normalize_provider_source(source: &str) -> &str {
+    source
+        .strip_prefix("registry.opentofu.org/")
+        .or_else(|| source.strip_prefix("registry.terraform.io/"))
+        .unwrap_or(source)
 }
 
 fn state_missing(stderr: &str) -> bool {

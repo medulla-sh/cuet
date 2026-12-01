@@ -11,7 +11,7 @@ use miette::{IntoDiagnostic, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
-use std::path::{Component, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitStatus;
 use std::time::Duration;
 
@@ -118,6 +118,14 @@ impl<'a> MigrationRunner<'a> {
             return Ok(None);
         }
 
+        let tf_bin = self.tf_bin()?;
+        let tfmigrate_bin = resolve_tool(
+            self.tfmigrate_path
+                .unwrap_or_else(|| std::path::Path::new(DEFAULT_TFMIGRATE_BIN)),
+        )?;
+        let (operation, args) = command
+            .tfmigrate_command_and_args()
+            .ok_or_else(|| miette::miette!("Migration command requires no tfmigrate operation"))?;
         let (status, destination_dir) = self.export_destination()?;
         if !status.success() {
             return Ok(Some(status));
@@ -126,19 +134,12 @@ impl<'a> MigrationRunner<'a> {
             Preparation::Ready(prepared) => prepared,
             Preparation::CommandFailed(status) => return Ok(Some(status)),
         };
-
         let migration = migration_document(&prepared);
-        let tfmigrate_bin = resolve_tool(
-            self.tfmigrate_path
-                .unwrap_or_else(|| std::path::Path::new(DEFAULT_TFMIGRATE_BIN)),
-        )?;
-        let (operation, args) = command
-            .tfmigrate_command_and_args()
-            .ok_or_else(|| miette::miette!("Migration command requires no tfmigrate operation"))?;
         run_tfmigrate(
             self.logger,
             &tfmigrate_bin,
-            self.tf_bin()?,
+            tf_bin,
+            (!prepared.from_skip_plan).then_some(prepared.source_dir.as_path()),
             operation,
             args,
             &destination_dir,
@@ -280,6 +281,7 @@ impl<'a> MigrationRunner<'a> {
                 "Additional migration arguments are supported only for resource migrations"
             ));
         }
+        let tf_bin = self.tf_bin()?;
         let (status, destination_dir) = self.export_destination()?;
         if !status.success() {
             return Ok(Some(status));
@@ -288,26 +290,29 @@ impl<'a> MigrationRunner<'a> {
             destination_dir.with_file_name(format!("{}.migrate", self.env)),
         );
 
-        let status = self.plan_module(source_module, source_env, migration_dir.path())?;
+        let status = self.plan_module(tf_bin, source_module, source_env, migration_dir.path())?;
         if !status.success() || matches!(command, MigrationCommand::Plan { .. }) {
             return Ok(Some(status));
         }
 
-        self.apply_module(source_module, source_env, migration_dir.path())
+        self.apply_module(tf_bin, source_module, source_env, migration_dir.path())
             .map(Some)
     }
 
     fn apply_module(
         &self,
+        tf_bin: &Path,
         source_module: &str,
         source_env: &str,
         migration_dir: &std::path::Path,
     ) -> Result<ExitStatus> {
-        let status = self.prepare_module_source(source_module, source_env, migration_dir)?;
+        let status =
+            self.prepare_module_source(tf_bin, source_module, source_env, migration_dir)?;
         if !status.success() {
             return Ok(status);
         }
-        let StateSnapshot::Present(source_metadata) = self.read_state_snapshot(migration_dir)?
+        let StateSnapshot::Present(source_metadata) =
+            self.read_state_snapshot(tf_bin, migration_dir)?
         else {
             return Err(miette::miette!(
                 "Source state is missing; cannot verify that the migration was previously applied"
@@ -317,20 +322,20 @@ impl<'a> MigrationRunner<'a> {
         let destination_dir = MigrationDirectory::new(
             migration_dir.with_file_name(format!("{}.destination", self.env)),
         );
-        let status = self.prepare_module_destination(destination_dir.path())?;
+        let status = self.prepare_module_destination(tf_bin, destination_dir.path())?;
         if !status.success() {
             return Ok(status);
         }
         if matches!(
             destination_action(
                 &source_metadata,
-                &self.read_state_snapshot(destination_dir.path())?
+                &self.read_state_snapshot(tf_bin, destination_dir.path())?
             )?,
             DestinationAction::Current
         ) {
             return run_tf_in(
                 self.logger,
-                self.tf_bin()?,
+                tf_bin,
                 destination_dir.path(),
                 &["plan", "-detailed-exitcode", "-lock-timeout=5m"],
                 self.timeout,
@@ -349,7 +354,7 @@ impl<'a> MigrationRunner<'a> {
         }
         let status = run_tf_in(
             self.logger,
-            self.tf_bin()?,
+            tf_bin,
             migration_dir,
             &[
                 "init",
@@ -364,7 +369,7 @@ impl<'a> MigrationRunner<'a> {
         }
         let destination_state = output_tf_in(
             self.logger,
-            self.tf_bin()?,
+            tf_bin,
             migration_dir,
             &["state", "pull"],
             self.timeout,
@@ -376,7 +381,7 @@ impl<'a> MigrationRunner<'a> {
         ensure_migrated_snapshot(&source_metadata, &destination_metadata)?;
         run_tf_in(
             self.logger,
-            self.tf_bin()?,
+            tf_bin,
             migration_dir,
             &["plan", "-detailed-exitcode", "-lock-timeout=5m"],
             self.timeout,
@@ -385,16 +390,18 @@ impl<'a> MigrationRunner<'a> {
 
     fn plan_module(
         &self,
+        tf_bin: &Path,
         source_module: &str,
         source_env: &str,
         migration_dir: &std::path::Path,
     ) -> Result<ExitStatus> {
-        let status = self.prepare_module_source(source_module, source_env, migration_dir)?;
+        let status =
+            self.prepare_module_source(tf_bin, source_module, source_env, migration_dir)?;
         if !status.success() {
             return Ok(status);
         }
         if matches!(
-            self.read_state_snapshot(migration_dir)?,
+            self.read_state_snapshot(tf_bin, migration_dir)?,
             StateSnapshot::Missing
         ) {
             return Err(miette::miette!(
@@ -414,7 +421,7 @@ impl<'a> MigrationRunner<'a> {
         }
         let status = run_tf_in(
             self.logger,
-            self.tf_bin()?,
+            tf_bin,
             migration_dir,
             &[
                 "init",
@@ -431,14 +438,18 @@ impl<'a> MigrationRunner<'a> {
         }
         run_tf_in(
             self.logger,
-            self.tf_bin()?,
+            tf_bin,
             migration_dir,
             &["plan", "-detailed-exitcode", "-lock-timeout=5m"],
             self.timeout,
         )
     }
 
-    fn prepare_module_destination(&self, destination_dir: &std::path::Path) -> Result<ExitStatus> {
+    fn prepare_module_destination(
+        &self,
+        tf_bin: &Path,
+        destination_dir: &Path,
+    ) -> Result<ExitStatus> {
         if destination_dir.exists() {
             std::fs::remove_dir_all(destination_dir).into_diagnostic()?;
         }
@@ -456,17 +467,17 @@ impl<'a> MigrationRunner<'a> {
         self.copy_provider_lock(destination_dir)?;
         run_tf_in(
             self.logger,
-            self.tf_bin()?,
+            tf_bin,
             destination_dir,
             &["init", "-input=false", "-lockfile=readonly"],
             self.timeout,
         )
     }
 
-    fn read_state_snapshot(&self, directory: &std::path::Path) -> Result<StateSnapshot> {
+    fn read_state_snapshot(&self, tf_bin: &Path, directory: &Path) -> Result<StateSnapshot> {
         let output = capture_tf_in(
             self.logger,
-            self.tf_bin()?,
+            tf_bin,
             directory,
             &["state", "pull"],
             self.timeout,
@@ -486,6 +497,7 @@ impl<'a> MigrationRunner<'a> {
 
     fn prepare_module_source(
         &self,
+        tf_bin: &Path,
         source_module: &str,
         source_env: &str,
         migration_dir: &std::path::Path,
@@ -508,7 +520,7 @@ impl<'a> MigrationRunner<'a> {
         self.copy_provider_lock(migration_dir)?;
         let status = run_tf_in(
             self.logger,
-            self.tf_bin()?,
+            tf_bin,
             migration_dir,
             &["init", "-input=false", "-lockfile=readonly"],
             self.timeout,
@@ -518,7 +530,7 @@ impl<'a> MigrationRunner<'a> {
         }
         let workspaces = output_tf_in(
             self.logger,
-            self.tf_bin()?,
+            tf_bin,
             migration_dir,
             &["workspace", "list", "-no-color"],
             self.timeout,

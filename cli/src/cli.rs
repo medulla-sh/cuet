@@ -159,6 +159,14 @@ pub enum Commands {
         #[command(subcommand)]
         command: MigrationCommand,
     },
+
+    #[command(name = "__migration-tofu", hide = true)]
+    MigrationTofu {
+        tf_bin: PathBuf,
+        source_dir: PathBuf,
+        #[arg(last = true, required = true)]
+        args: Vec<String>,
+    },
 }
 
 #[derive(Subcommand, Debug)]
