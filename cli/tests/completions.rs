@@ -39,8 +39,8 @@ fn test_dynamic_completion_traverses_workspace_module_folders() {
         .current_dir(temp.path())
         .env("COMPLETE", "bash")
         .env_remove("_CLAP_IFS")
-        .env("_CLAP_COMPLETE_INDEX", "2")
-        .args(["--", "cuet", "-t", ""])
+        .env("_CLAP_COMPLETE_INDEX", "3")
+        .args(["--", "cuet", "tf", "-t", ""])
         .output()
         .unwrap();
 
@@ -52,8 +52,8 @@ fn test_dynamic_completion_traverses_workspace_module_folders() {
             .current_dir(temp.path())
             .env("COMPLETE", shell)
             .env_remove("_CLAP_IFS")
-            .env("_CLAP_COMPLETE_INDEX", "2")
-            .args(["--", "cuet", "-t", "/infra/"])
+            .env("_CLAP_COMPLETE_INDEX", "3")
+            .args(["--", "cuet", "tf", "-t", "/infra/"])
             .output()
             .unwrap();
 
@@ -95,8 +95,8 @@ fn test_zsh_dynamic_completion_marks_leaf_modules() {
         .current_dir(temp.path())
         .env("COMPLETE", "zsh")
         .env_remove("_CLAP_IFS")
-        .env("_CLAP_COMPLETE_INDEX", "2")
-        .args(["--", "cuet", "-t", "/infra/"])
+        .env("_CLAP_COMPLETE_INDEX", "3")
+        .args(["--", "cuet", "tf", "-t", "/infra/"])
         .output()
         .unwrap();
 
@@ -121,8 +121,8 @@ fn test_zsh_dynamic_completion_marks_modules_with_descendants() {
         .current_dir(temp.path())
         .env("COMPLETE", "zsh")
         .env_remove("_CLAP_IFS")
-        .env("_CLAP_COMPLETE_INDEX", "2")
-        .args(["--", "cuet", "-t", ""])
+        .env("_CLAP_COMPLETE_INDEX", "3")
+        .args(["--", "cuet", "tf", "-t", ""])
         .output()
         .unwrap();
 
@@ -145,7 +145,7 @@ fn test_dynamic_completion_suggests_root_flags() {
 
     assert_success(&output);
     let candidates = String::from_utf8(output.stdout).unwrap();
-    assert!(candidates.lines().any(|candidate| candidate == "--target"));
+    assert!(!candidates.lines().any(|candidate| candidate == "--target"));
     assert!(candidates.lines().any(|candidate| candidate == "--version"));
     assert!(
         candidates

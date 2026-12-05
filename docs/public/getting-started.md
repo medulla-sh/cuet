@@ -37,7 +37,7 @@ infra: in: {
 ## Run the module
 
 ```bash
-cuet -t infra/neon:dev tf plan
+cuet tf -t infra/neon:dev plan
 ```
 
 `cuet` will:
@@ -57,8 +57,8 @@ resolve it from the cuet workspace root, or set the exact workspace root with
 `-w`:
 
 ```bash
-cuet -t /infra/neon:dev tf plan
-cuet -w /path/to/workspace -t /infra/neon:dev tf plan
+cuet tf -t /infra/neon:dev plan
+cuet -w /path/to/workspace tf -t /infra/neon:dev plan
 ```
 
 The module and environment are independently optional. `-t :dev` selects `dev`
@@ -66,7 +66,7 @@ in the current module. When the environment is omitted, `cuet` automatically
 uses the only populated environment or prompts when several exist:
 
 ```bash
-cuet -t infra/neon tf plan
+cuet tf -t infra/neon plan
 cuet tf plan
 ```
 
@@ -115,14 +115,14 @@ environment in the workspace.
 
 ```bash
 # Inspect evaluated output for an environment
-cuet -t infra/neon:dev cue export
+cuet cue -t infra/neon:dev export
 
 # Read Terraform outputs after automatic initialization
-cuet -t infra/neon:dev tf output -json
+cuet tf -t infra/neon:dev output -json
 
 # Run with verbose logs
-cuet -v -t infra/neon:dev tf plan
+cuet -v tf -t infra/neon:dev plan
 
 # Override tool locations
-cuet --cue-path /path/to/cue --tf-path /path/to/tofu -t infra/neon:dev tf plan
+cuet --cue-path /path/to/cue --tf-path /path/to/tofu tf -t infra/neon:dev plan
 ```

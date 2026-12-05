@@ -117,7 +117,7 @@ and their output is suppressed; use `--jobs COUNT` to limit concurrency.
 whole workspace.
 
 ```bash
-cuet -t infra/neon:dev tf plan
+cuet tf -t infra/neon:dev plan
 ```
 
 This will:
@@ -136,7 +136,7 @@ Remote-state reads time out after 30 seconds by default. Override the timeout
 for any OpenTofu command with `--timeout`:
 
 ```bash
-cuet --timeout 2m -t infra/neon:dev tf output -json
+cuet --timeout 2m tf -t infra/neon:dev output -json
 ```
 
 Other commands retain OpenTofu's defaults. CUE evaluation is not timed.
@@ -144,5 +144,5 @@ Other commands retain OpenTofu's defaults. CUE evaluation is not timed.
 To bootstrap a backend for a new environment, use local state first:
 
 ```bash
-cuet -t infra/neon:dev --use-local-backend tf init
+cuet --use-local-backend tf -t infra/neon:dev init
 ```

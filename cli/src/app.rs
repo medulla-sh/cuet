@@ -1,4 +1,4 @@
-use crate::cli::{Cli, Commands, CueCommand, MigrationCommand, ModulesCommand};
+use crate::cli::{Cli, Commands, CueCommand, MigrationCommand, ModulesCommand, Target};
 use crate::completions;
 use crate::environment;
 use crate::execution::{
@@ -51,11 +51,6 @@ fn run_from(
             Ok(None)
         }
         Commands::Modules { command } => {
-            if matches!(command, ModulesCommand::Check { .. }) && cli.target.is_some() {
-                return Err(miette::miette!(
-                    "--target cannot be used with `cuet modules check`; the command checks every populated environment in the workspace"
-                ));
-            }
             if matches!(command, ModulesCommand::Check { drift: true, .. }) && cli.use_local_backend
             {
                 return Err(miette::miette!(
@@ -66,15 +61,27 @@ fn run_from(
             run_modules(command, &root, cli, output)?;
             Ok(None)
         }
-        Commands::Cue { command } => {
-            run_target_command(cli, TargetCommand::Cue(command), current_dir, output)
-        }
-        Commands::Tf { args } => {
-            run_target_command(cli, TargetCommand::Tf(args), current_dir, output)
-        }
-        Commands::Migrate { command } => {
-            run_target_command(cli, TargetCommand::Migrate(command), current_dir, output)
-        }
+        Commands::Cue { target, command } => run_target_command(
+            cli,
+            target.as_ref(),
+            TargetCommand::Cue(command),
+            current_dir,
+            output,
+        ),
+        Commands::Tf { target, args } => run_target_command(
+            cli,
+            target.as_ref(),
+            TargetCommand::Tf(args),
+            current_dir,
+            output,
+        ),
+        Commands::Migrate { target, command } => run_target_command(
+            cli,
+            target.as_ref(),
+            TargetCommand::Migrate(command),
+            current_dir,
+            output,
+        ),
         Commands::MigrationTofu {
             tf_bin,
             source_dir,
@@ -86,6 +93,7 @@ fn run_from(
 
 fn run_target_command(
     cli: &Cli,
+    target: Option<&Target>,
     command: TargetCommand<'_>,
     current_dir: &std::path::Path,
     output: &mut impl Write,
@@ -95,15 +103,12 @@ fn run_target_command(
             .as_deref()
             .unwrap_or_else(|| std::path::Path::new(DEFAULT_CUE_BIN)),
     )?;
-    let workspace = if let Some(target) = &cli.target {
+    let workspace = if let Some(target) = target {
         Workspace::resolve(current_dir, cli.workspace.as_deref(), &target.module)?
     } else {
         Workspace::resolve_current(current_dir, cli.workspace.as_deref())?
     };
-    let target_environment = cli
-        .target
-        .as_ref()
-        .and_then(|target| target.environment.as_deref());
+    let target_environment = target.and_then(|target| target.environment.as_deref());
     let backend_override_value = if cli.use_local_backend {
         LOCAL_BACKEND_OVERRIDE_VALUE
     } else {
@@ -550,7 +555,6 @@ mod tests {
         fs::write(root.join("cuet.cue"), "").into_diagnostic()?;
         Ok(Cli {
             verbose: false,
-            target: None,
             workspace: Some(root),
             cue_path: Some(temp.path().join("missing-cue")),
             tf_path: Some(temp.path().join("missing-tofu")),
@@ -572,17 +576,19 @@ mod tests {
     ) -> Cli {
         Cli {
             verbose: false,
-            target: Some(Target {
-                module: ModuleTarget::WorkspaceRelative(PathBuf::from("new")),
-                environment: Some("prod".to_owned()),
-            }),
             workspace: Some(root.to_owned()),
             cue_path: Some(cue_bin.to_owned()),
             tf_path: Some(tf_bin.to_owned()),
             tfmigrate_path: Some(temp.path().join("missing-tfmigrate")),
             timeout: None,
             use_local_backend: false,
-            command: Commands::Migrate { command },
+            command: Commands::Migrate {
+                target: Some(Target {
+                    module: ModuleTarget::WorkspaceRelative(PathBuf::from("new")),
+                    environment: Some("prod".to_owned()),
+                }),
+                command,
+            },
         }
     }
 
@@ -719,10 +725,6 @@ esac
         )?;
         let cli = Cli {
             verbose: false,
-            target: Some(Target {
-                module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
-                environment: Some("global".to_owned()),
-            }),
             workspace: Some(root),
             cue_path: Some(cue_bin),
             tf_path: Some(tf_bin),
@@ -730,6 +732,10 @@ esac
             timeout: None,
             use_local_backend: false,
             command: Commands::Tf {
+                target: Some(Target {
+                    module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
+                    environment: Some("global".to_owned()),
+                }),
                 args: vec!["apply".to_owned()],
             },
         };
@@ -783,10 +789,6 @@ if [[ $* == 'state pull' ]]; then printf '{{"version":4}}'; fi
         )?;
         let cli = Cli {
             verbose: false,
-            target: Some(Target {
-                module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
-                environment: Some("old".to_owned()),
-            }),
             workspace: Some(root),
             cue_path: Some(cue_bin),
             tf_path: Some(tf_bin),
@@ -794,6 +796,10 @@ if [[ $* == 'state pull' ]]; then printf '{{"version":4}}'; fi
             timeout: None,
             use_local_backend: false,
             command: Commands::Tf {
+                target: Some(Target {
+                    module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
+                    environment: Some("old".to_owned()),
+                }),
                 args: vec!["plan".to_owned()],
             },
         };
@@ -857,10 +863,6 @@ if [[ $* == 'state pull' ]]; then exit 99; fi
         )?;
         let cli = Cli {
             verbose: false,
-            target: Some(Target {
-                module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
-                environment: Some("global".to_owned()),
-            }),
             workspace: Some(root),
             cue_path: Some(cue_bin),
             tf_path: Some(tf_bin),
@@ -868,6 +870,10 @@ if [[ $* == 'state pull' ]]; then exit 99; fi
             timeout: None,
             use_local_backend: false,
             command: Commands::Tf {
+                target: Some(Target {
+                    module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
+                    environment: Some("global".to_owned()),
+                }),
                 args: vec!["init".to_owned(), "-reconfigure".to_owned()],
             },
         };
@@ -900,7 +906,6 @@ if [[ $* == 'state pull' ]]; then exit 99; fi
     fn test_version_requires_no_workspace_or_tools() -> Result<()> {
         let cli = Cli {
             verbose: false,
-            target: None,
             workspace: Some(PathBuf::from("/missing-workspace")),
             cue_path: Some(PathBuf::from("/missing-cue")),
             tf_path: Some(PathBuf::from("/missing-tofu")),
@@ -939,10 +944,6 @@ printf '%s' '{"moduleHistory":[],"resourceTransitions":[{"resourceType":"neon_pr
         )?;
         let cli = Cli {
             verbose: false,
-            target: Some(Target {
-                module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
-                environment: Some("dev".to_owned()),
-            }),
             workspace: Some(root),
             cue_path: Some(cue_bin),
             tf_path: None,
@@ -950,6 +951,10 @@ printf '%s' '{"moduleHistory":[],"resourceTransitions":[{"resourceType":"neon_pr
             timeout: None,
             use_local_backend: false,
             command: Commands::Migrate {
+                target: Some(Target {
+                    module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
+                    environment: Some("dev".to_owned()),
+                }),
                 command: MigrationCommand::Inspect,
             },
         };
@@ -1193,7 +1198,6 @@ fi
         )?;
         let cli = Cli {
             verbose: false,
-            target: None,
             workspace: Some(root),
             cue_path: Some(cue_bin),
             tf_path: Some(temp.path().join("missing-tofu")),
@@ -1261,27 +1265,6 @@ fi
     }
 
     #[test]
-    fn test_modules_check_rejects_target() -> Result<()> {
-        let temp = TestDirectory::new()?;
-        let mut cli = modules_cli(&temp)?;
-        cli.target = Some(Target {
-            module: ModuleTarget::Relative(PathBuf::from(".")),
-            environment: Some("dev".to_owned()),
-        });
-        for drift in [false, true] {
-            cli.command = Commands::Modules {
-                command: ModulesCommand::Check { drift, jobs: None },
-            };
-
-            let error = run_from(&cli, temp.path(), &mut Vec::new())
-                .expect_err("modules check should reject a target");
-
-            assert!(error.to_string().contains("--target cannot be used"));
-        }
-        Ok(())
-    }
-
-    #[test]
     fn test_modules_check_drift_rejects_local_backend() -> Result<()> {
         let temp = TestDirectory::new()?;
         let mut cli = modules_cli(&temp)?;
@@ -1340,7 +1323,6 @@ fi
         write_drift_test_terraform(&temp, &tf_bin, &marker)?;
         let cli = Cli {
             verbose: false,
-            target: None,
             workspace: Some(root),
             cue_path: Some(cue_bin),
             tf_path: Some(tf_bin),
@@ -1567,10 +1549,6 @@ cp "$2" '{}'
         )?;
         let cli = Cli {
             verbose: false,
-            target: Some(Target {
-                module: ModuleTarget::WorkspaceRelative(PathBuf::from("to")),
-                environment: Some("prod".to_owned()),
-            }),
             workspace: Some(root),
             cue_path: Some(cue_bin),
             tf_path: Some(tf_bin),
@@ -1578,6 +1556,10 @@ cp "$2" '{}'
             timeout: None,
             use_local_backend: false,
             command: Commands::Migrate {
+                target: Some(Target {
+                    module: ModuleTarget::WorkspaceRelative(PathBuf::from("to")),
+                    environment: Some("prod".to_owned()),
+                }),
                 command: MigrationCommand::Plan { args: Vec::new() },
             },
         };

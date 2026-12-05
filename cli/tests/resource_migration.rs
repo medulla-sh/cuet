@@ -69,9 +69,9 @@ esac
 
     let plan = Command::new(env!("CARGO_BIN_EXE_cuet"))
         .current_dir(&root)
-        .args(["--target", "/destination:dev", "--cue-path"])
+        .arg("--cue-path")
         .arg(cue)
-        .args(["migrate", "plan"])
+        .args(["migrate", "--target", "/destination:dev", "plan"])
         .output()
         .unwrap();
 

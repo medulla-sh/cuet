@@ -105,7 +105,7 @@ originate from the same module environment.
 After moving a complete module directory, check the repository layout:
 
 ```bash
-cuet -t /infra/new:prod migrate check
+cuet migrate -t /infra/new:prod check
 ```
 
 For module history, the check requires a tracked provider lock to move from
@@ -118,7 +118,7 @@ The check is local-only and does not require OpenTofu or cloud credentials.
 Inspect structured migration details for CI finalization:
 
 ```bash
-cuet -t /infra/new:prod migrate inspect
+cuet migrate -t /infra/new:prod inspect
 ```
 
 The JSON output includes source and destination module identities,
@@ -129,7 +129,7 @@ are intentionally incomplete and require backend-specific configuration.
 Plan the migration against remote state:
 
 ```bash
-cuet -t /infra/new:prod migrate plan
+cuet migrate -t /infra/new:prod plan
 ```
 
 For module history, Cuet performs the following steps:
@@ -150,7 +150,7 @@ against temporary states and requires both Terraform plans to have no changes.
 Apply the migration explicitly after reviewing the plan:
 
 ```bash
-cuet -t /infra/new:prod migrate apply
+cuet migrate -t /infra/new:prod apply
 ```
 
 Module apply repeats the local preflight, then uses interactive
@@ -183,7 +183,7 @@ own completion marker.
 Additional tfmigrate flags remain available for resource migrations:
 
 ```bash
-cuet -t /infra/new:prod migrate plan --out=migration.tfplan
+cuet migrate -t /infra/new:prod plan --out=migration.tfplan
 ```
 
 Resource apply delegates the selected moves to tfmigrate.

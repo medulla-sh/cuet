@@ -14,15 +14,6 @@ pub struct Cli {
     #[arg(short = 'v', long, global = true)]
     pub verbose: bool,
 
-    /// Module and optional environment to target. Defaults to the current module.
-    #[arg(
-        short = 't',
-        long,
-        value_name = "MODULE[:ENV]",
-        add = ArgValueCompleter::new(crate::completions::target_candidates)
-    )]
-    pub target: Option<Target>,
-
     /// Exact cuet workspace root. Defaults to discovery from the current directory.
     #[arg(
         short = 'w',
@@ -145,17 +136,26 @@ pub enum Commands {
     },
 
     Cue {
+        /// Module and optional environment. Defaults to the current module.
+        #[arg(short, long, value_name = "MODULE[:ENV]", add = ArgValueCompleter::new(crate::completions::target_candidates))]
+        target: Option<Target>,
         #[command(subcommand)]
         command: CueCommand,
     },
 
     Tf {
+        /// Module and optional environment. Defaults to the current module.
+        #[arg(short, long, value_name = "MODULE[:ENV]", add = ArgValueCompleter::new(crate::completions::target_candidates))]
+        target: Option<Target>,
         #[arg(allow_hyphen_values = true, trailing_var_arg = true)]
         args: Vec<String>,
     },
 
     /// Migrate state for the selected module environment
     Migrate {
+        /// Module and optional environment. Defaults to the current module.
+        #[arg(short, long, value_name = "MODULE[:ENV]", add = ArgValueCompleter::new(crate::completions::target_candidates))]
+        target: Option<Target>,
         #[command(subcommand)]
         command: MigrationCommand,
     },
@@ -287,53 +287,56 @@ mod tests {
     fn test_cli_parses_cue_arguments() {
         let cli = Cli::try_parse_from([
             "cuet",
+            "cue",
             "--target",
             "infra/neon:dev",
-            "cue",
             "export",
+            "-t",
+            "name=value",
             "--out",
             "yaml",
         ])
         .unwrap();
 
-        assert_eq!(
-            cli.target,
-            Some(Target {
-                module: ModuleTarget::Relative(PathBuf::from("infra/neon")),
-                environment: Some("dev".to_owned()),
-            })
-        );
         let Commands::Cue {
+            target,
             command: CueCommand::Export { args },
         } = cli.command
         else {
             panic!("expected cue export command");
         };
-        assert_eq!(args, ["--out", "yaml"]);
+        assert_eq!(args, ["-t", "name=value", "--out", "yaml"]);
+        assert_eq!(
+            target,
+            Some(Target {
+                module: ModuleTarget::Relative(PathBuf::from("infra/neon")),
+                environment: Some("dev".to_owned()),
+            })
+        );
     }
 
     #[test]
     fn test_cli_parses_terraform_arguments() {
         let cli = Cli::try_parse_from([
             "cuet",
+            "tf",
             "-t",
             ":global",
-            "tf",
             "plan",
             "-target=google_project.main",
         ])
         .unwrap();
 
+        let Commands::Tf { target, args } = cli.command else {
+            panic!("expected tf command");
+        };
         assert_eq!(
-            cli.target,
+            target,
             Some(Target {
                 module: ModuleTarget::Relative(PathBuf::from(".")),
                 environment: Some("global".to_owned()),
             })
         );
-        let Commands::Tf { args } = cli.command else {
-            panic!("expected tf command");
-        };
         assert_eq!(args, ["plan", "-target=google_project.main"]);
     }
 
@@ -350,16 +353,19 @@ mod tests {
             "cuet",
             "-w",
             "/repo",
+            "tf",
             "-t",
             "/infra/neon:prod",
-            "tf",
             "plan",
         ])
         .unwrap();
 
         assert_eq!(cli.workspace, Some(PathBuf::from("/repo")));
+        let Commands::Tf { target, .. } = cli.command else {
+            panic!("expected tf command");
+        };
         assert_eq!(
-            cli.target,
+            target,
             Some(Target {
                 module: ModuleTarget::WorkspaceRelative(PathBuf::from("infra/neon")),
                 environment: Some("prod".to_owned()),
@@ -369,10 +375,13 @@ mod tests {
 
     #[test]
     fn test_cli_parses_module_without_environment() {
-        let cli = Cli::try_parse_from(["cuet", "-t", "../neon", "cue", "export"]).unwrap();
+        let cli = Cli::try_parse_from(["cuet", "cue", "-t", "../neon", "export"]).unwrap();
 
+        let Commands::Cue { target, .. } = cli.command else {
+            panic!("expected cue command");
+        };
         assert_eq!(
-            cli.target,
+            target,
             Some(Target {
                 module: ModuleTarget::Relative(PathBuf::from("../neon")),
                 environment: None,
@@ -384,13 +393,20 @@ mod tests {
     fn test_cli_parses_modules_without_target() {
         let cli = Cli::try_parse_from(["cuet", "modules", "list"]).unwrap();
 
-        assert!(cli.target.is_none());
         assert!(matches!(
             cli.command,
             Commands::Modules {
                 command: ModulesCommand::List
             }
         ));
+    }
+
+    #[test]
+    fn test_cli_rejects_target_on_modules_check() {
+        let error =
+            Cli::try_parse_from(["cuet", "modules", "check", "-t", "module:dev"]).unwrap_err();
+
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument);
     }
 
     #[test]
@@ -505,9 +521,10 @@ mod tests {
     #[test]
     fn test_cli_parses_migrate_command() {
         let cli =
-            Cli::try_parse_from(["cuet", "-t", "/infra/new:prod", "migrate", "plan"]).unwrap();
+            Cli::try_parse_from(["cuet", "migrate", "-t", "/infra/new:prod", "plan"]).unwrap();
 
         let Commands::Migrate {
+            target,
             command: MigrationCommand::Plan { args },
         } = cli.command
         else {
@@ -515,7 +532,7 @@ mod tests {
         };
         assert_eq!(args, Vec::<String>::new());
         assert_eq!(
-            cli.target,
+            target,
             Some(Target {
                 module: ModuleTarget::WorkspaceRelative(PathBuf::from("infra/new")),
                 environment: Some("prod".to_owned()),
@@ -532,18 +549,21 @@ mod tests {
         assert!(matches!(
             check.command,
             Commands::Migrate {
+                target: None,
                 command: MigrationCommand::Check
             }
         ));
         assert!(matches!(
             inspect.command,
             Commands::Migrate {
+                target: None,
                 command: MigrationCommand::Inspect
             }
         ));
         assert!(matches!(
             apply.command,
             Commands::Migrate {
+                target: None,
                 command: MigrationCommand::Apply { args }
             }
             if args == ["--config=ci.hcl"]
@@ -562,7 +582,7 @@ mod tests {
 
     #[test]
     fn test_cli_rejects_empty_environment() {
-        let error = Cli::try_parse_from(["cuet", "-t", "infra/neon:", "tf", "plan"]).unwrap_err();
+        let error = Cli::try_parse_from(["cuet", "tf", "-t", "infra/neon:", "plan"]).unwrap_err();
 
         assert!(
             error
@@ -573,10 +593,13 @@ mod tests {
 
     #[test]
     fn test_cli_allows_empty_module_component() {
-        let cli = Cli::try_parse_from(["cuet", "-t", "/infra//neon:dev", "tf", "plan"]).unwrap();
+        let cli = Cli::try_parse_from(["cuet", "tf", "-t", "/infra//neon:dev", "plan"]).unwrap();
 
+        let Commands::Tf { target, .. } = cli.command else {
+            panic!("expected tf command");
+        };
         assert_eq!(
-            cli.target,
+            target,
             Some(Target {
                 module: ModuleTarget::WorkspaceRelative(PathBuf::from("infra//neon")),
                 environment: Some("dev".to_owned()),
@@ -586,7 +609,7 @@ mod tests {
 
     #[test]
     fn test_cli_rejects_environment_path() {
-        let error = Cli::try_parse_from(["cuet", "-t", ":../../prod", "tf", "plan"]).unwrap_err();
+        let error = Cli::try_parse_from(["cuet", "tf", "-t", ":../../prod", "plan"]).unwrap_err();
 
         assert!(
             error
