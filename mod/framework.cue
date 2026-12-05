@@ -146,7 +146,8 @@ _#DefaultProviderAlias: ""
 	// avoid having to repeat it for each environment.
 	#Terraform: #TerraformConfig & {backend: [string]: #envName: #Env}
 
-	infra: infraThis={
+	infra: {
+		let infraThis = self
 		#metadata: #Metadata
 
 		let backendConfigs = {
