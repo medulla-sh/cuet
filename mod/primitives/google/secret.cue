@@ -6,12 +6,14 @@ import (
 
 #Secret: {
 	in: {
-		#import?: string
+		#import?:    string
+		#dependsOn?: [...string]
 
 		name: string
 		name: _ | *secretId
 
 		secretId:               string
+		project?:               string
 		value?:                 string
 		versionDeletionPolicy?: "DELETE" | "DISABLE" | "ABANDON" | "PREVENT"
 		accessors:              {[string]: string}
@@ -26,8 +28,14 @@ import (
 			if in.#import != _|_ {
 				#import: in.#import
 			}
+			if in.#dependsOn != _|_ {
+				#dependsOn: in.#dependsOn
+			}
 
 			secret_id: in.secretId
+			if in.project != _|_ {
+				project: in.project
+			}
 
 			if len(in.annotations) > 0 {
 				annotations: in.annotations

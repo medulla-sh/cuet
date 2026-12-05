@@ -23,6 +23,7 @@ import (
 		"cloudidentity.googleapis.com" |
 		"cloudkms.googleapis.com" |
 		"cloudresourcemanager.googleapis.com" |
+		"cloudscheduler.googleapis.com" |
 		"cloudtrace.googleapis.com" |
 		"composer.googleapis.com" |
 		"compute.googleapis.com" |
