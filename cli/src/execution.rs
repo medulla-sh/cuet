@@ -1,10 +1,13 @@
 use crate::cli::CueCommand;
+use crate::drift;
 use crate::logger::Logger;
 use crate::reconciliation::Reconciliation;
 use crate::terraform::{self, CommandTimeout};
 use crate::workspace::Workspace;
 use miette::{IntoDiagnostic, Result};
 use serde::de::DeserializeOwned;
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Output, Stdio};
 use std::time::Duration;
@@ -261,22 +264,66 @@ pub fn run_tf_check_with_metadata(
     cue_bin: &Path,
     tf_bin: &Path,
     metadata: &TerraformMetadata<'_>,
-    args: &[String],
-    automatic_init_args: &[&str],
     timeout: Option<Duration>,
-) -> Result<TerraformRunResult> {
-    run_tf_with_metadata_io(
+) -> Result<()> {
+    // Saved plans can contain secrets. Keep them in a private, per-run directory.
+    let plan_dir = tempfile::Builder::new()
+        .permissions(Permissions::from_mode(0o700))
+        .tempdir()
+        .into_diagnostic()?;
+    let plan_path = plan_dir.path().join("plan");
+    let plan_path = plan_path
+        .to_str()
+        .ok_or_else(|| miette::miette!("Temporary plan path is not valid UTF-8"))?;
+    let args = [
+        "plan".to_owned(),
+        "-detailed-exitcode".to_owned(),
+        "-input=false".to_owned(),
+        format!("-out={plan_path}"),
+    ];
+    let result = run_tf_with_metadata_io(
         logger,
         workspace,
         env,
         cue_bin,
         tf_bin,
         metadata,
-        args,
-        automatic_init_args,
+        &args,
+        &["-input=false"],
         timeout,
         ExecutionIo::Suppress,
-    )
+    )?;
+    let status = match result {
+        TerraformRunResult::Command(status) if matches!(status.code(), Some(0 | 2)) => status,
+        TerraformRunResult::Command(status) => {
+            return Err(miette::miette!("OpenTofu/Terraform plan failed: {status}"));
+        }
+        TerraformRunResult::Export(status) => {
+            return Err(miette::miette!(
+                "Terraform configuration export failed: {status}"
+            ));
+        }
+        TerraformRunResult::Init(status) => {
+            return Err(miette::miette!(
+                "OpenTofu/Terraform initialization failed: {status}"
+            ));
+        }
+    };
+    let output_dir = terraform_output_dir(workspace, env);
+    let output = terraform::capture_in(
+        logger,
+        tf_bin,
+        &output_dir,
+        &["show", "-json", plan_path],
+        Some(terraform::read_timeout(timeout)),
+    )?;
+    if !output.status.success() {
+        return Err(miette::miette!(
+            "OpenTofu/Terraform could not inspect the plan: {}",
+            output.status
+        ));
+    }
+    drift::check_plan(&output.stdout, status.code() == Some(2))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -333,7 +380,7 @@ fn export_reconciled_terraform(
     reconciliation: Option<&Reconciliation<'_>>,
     io: ExecutionIo,
 ) -> Result<(ExitStatus, PathBuf)> {
-    let output_dir = workspace.target_dir().join(OUTPUT_FOLDER_NAME).join(env);
+    let output_dir = terraform_output_dir(workspace, env);
     let status = export_terraform_expression_to(
         logger,
         workspace,
@@ -345,6 +392,10 @@ fn export_reconciled_terraform(
     Ok((status, output_dir))
 }
 
+fn terraform_output_dir(workspace: &Workspace, env: &str) -> PathBuf {
+    workspace.target_dir().join(OUTPUT_FOLDER_NAME).join(env)
+}
+
 pub fn export_terraform(
     logger: &Logger,
     workspace: &Workspace,
@@ -352,7 +403,7 @@ pub fn export_terraform(
     cue_bin: &Path,
     backend_override_value: &str,
 ) -> Result<(ExitStatus, PathBuf)> {
-    let output_dir = workspace.target_dir().join(OUTPUT_FOLDER_NAME).join(env);
+    let output_dir = terraform_output_dir(workspace, env);
     let status = export_terraform_to(
         logger,
         workspace,

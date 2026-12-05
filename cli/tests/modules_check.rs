@@ -64,6 +64,11 @@ fn test_modules_check_drift_runs_all_plans_concurrently_and_suppresses_output() 
             r#"#!/usr/bin/env bash
 # Fake OpenTofu waits for every plan to prove they overlap.
 set -euo pipefail
+if [[ $1 == show ]]; then
+	printf '{{"format_version":"1.2"}}\n'
+	printf 'terraform stderr sentinel\n' >&2
+	exit 0
+fi
 printf 'terraform stdout sentinel\n'
 printf 'terraform stderr sentinel\n' >&2
 if [[ $1 == init ]]; then
@@ -131,6 +136,10 @@ fn test_modules_check_jobs_caps_concurrent_plans() {
             r#"#!/usr/bin/env bash
 # Fake OpenTofu fails if more than two plans are active.
 set -euo pipefail
+if [[ $1 == show ]]; then
+	printf '{{"format_version":"1.2"}}\n'
+	exit 0
+fi
 if [[ $1 == init ]]; then
 	exit 0
 fi

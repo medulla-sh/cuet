@@ -6,6 +6,7 @@ mod logger;
 mod app;
 mod cli;
 mod completions;
+mod drift;
 mod environment;
 mod execution;
 mod migration;

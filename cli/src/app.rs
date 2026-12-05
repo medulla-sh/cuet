@@ -2,8 +2,8 @@ use crate::cli::{Cli, Commands, CueCommand, MigrationCommand, ModulesCommand};
 use crate::completions;
 use crate::environment;
 use crate::execution::{
-    TerraformMetadata, TerraformRunResult, check_cue_export, resolve_tool, run_cue,
-    run_tf_check_with_metadata, run_tf_with_metadata,
+    TerraformMetadata, check_cue_export, resolve_tool, run_cue, run_tf_check_with_metadata,
+    run_tf_with_metadata,
 };
 use crate::logger::Logger;
 use crate::migration::MigrationRunner;
@@ -433,11 +433,6 @@ fn check_modules(
     }
 
     if let Some(tf_bin) = tf_bin {
-        let plan_args = [
-            "plan".to_owned(),
-            "-detailed-exitcode".to_owned(),
-            "-input=false".to_owned(),
-        ];
         let worker_count = jobs.map_or(successful_checks.len(), NonZeroUsize::get);
         let worker_count = worker_count.min(successful_checks.len());
         let quiet_logger = Logger::silent();
@@ -450,7 +445,6 @@ fn check_modules(
                     let next = &next;
                     let successful_checks = &successful_checks;
                     let checks = &checks;
-                    let plan_args = &plan_args;
                     let quiet_logger = &quiet_logger;
                     scope.spawn(move || {
                         loop {
@@ -478,8 +472,6 @@ fn check_modules(
                                     cue_bin,
                                     tf_bin,
                                     &metadata,
-                                    plan_args,
-                                    &["-input=false"],
                                     timeout,
                                 )
                             })();
@@ -500,33 +492,7 @@ fn check_modules(
                 completed += 1;
                 let (module, _, environment) = &checks[index];
                 match result {
-                    Ok(TerraformRunResult::Command(status)) if status.success() => {
-                        progress.succeed(index);
-                    }
-                    Ok(TerraformRunResult::Command(status)) if status.code() == Some(2) => {
-                        failures.push(format!(
-                            "{module}:{environment}: OpenTofu/Terraform plan reports changes"
-                        ));
-                        progress.fail(index);
-                    }
-                    Ok(TerraformRunResult::Command(status)) => {
-                        failures.push(format!(
-                            "{module}:{environment}: OpenTofu/Terraform plan failed: {status}"
-                        ));
-                        progress.fail(index);
-                    }
-                    Ok(TerraformRunResult::Export(status)) => {
-                        failures.push(format!(
-                            "{module}:{environment}: Terraform configuration export failed: {status}"
-                        ));
-                        progress.fail(index);
-                    }
-                    Ok(TerraformRunResult::Init(status)) => {
-                        failures.push(format!(
-                            "{module}:{environment}: OpenTofu/Terraform initialization failed: {status}"
-                        ));
-                        progress.fail(index);
-                    }
+                    Ok(()) => progress.succeed(index),
                     Err(error) => {
                         failures.push(format!("{module}:{environment}: {error}"));
                         progress.fail(index);
@@ -1340,7 +1306,7 @@ fi
         let root = temp.path().join("workspace");
         fs::create_dir(&root).into_diagnostic()?;
         fs::write(root.join(".cuetroot.cue"), "").into_diagnostic()?;
-        for module in ["alpha", "beta", "gamma"] {
+        for module in ["alpha", "beta", "gamma", "delta", "epsilon"] {
             let directory = root.join(module);
             fs::create_dir(&directory).into_diagnostic()?;
             fs::write(directory.join("cuet.cue"), "").into_diagnostic()?;
@@ -1371,26 +1337,7 @@ fi
         )?;
         let tf_bin = temp.path().join("tofu");
         let marker = temp.path().join("tofu-invocations");
-        temp.write_executable(
-            &tf_bin,
-            &format!(
-                r#"#!/usr/bin/env bash
-# Fake OpenTofu records commands and gives each module a distinct plan result.
-set -euo pipefail
-module=$(basename "$(dirname "$(dirname "$PWD")")")
-printf '%s:%s\n' "$module" "$*" >> '{}'
-if [[ $1 == init ]]; then
-	exit 0
-fi
-case $module in
-alpha) exit 0 ;;
-beta) exit 2 ;;
-gamma) exit 9 ;;
-esac
-"#,
-                marker.display()
-            ),
-        )?;
+        write_drift_test_terraform(&temp, &tf_bin, &marker)?;
         let cli = Cli {
             verbose: false,
             target: None,
@@ -1412,16 +1359,89 @@ esac
             .expect_err("changed and failed plans should fail the check");
 
         let message = error.to_string();
-        assert!(message.contains("beta:dev: OpenTofu/Terraform plan reports changes"));
+        assert!(!message.contains("alpha:dev"));
+        assert!(message.contains("terraform_data.changed"));
         assert!(message.contains("gamma:dev: OpenTofu/Terraform plan failed: exit status: 9"));
+        assert!(message.contains("check.unmanaged_member"));
+        assert!(message.contains("check.lookup_denied"));
         let invocations = fs::read_to_string(marker).into_diagnostic()?;
-        for module in ["alpha", "beta", "gamma"] {
+        for module in ["alpha", "beta", "gamma", "delta", "epsilon"] {
             assert!(invocations.contains(&format!("{module}:init -input=false")));
             assert!(
                 invocations.contains(&format!("{module}:plan -detailed-exitcode -input=false"))
             );
         }
         Ok(())
+    }
+
+    fn write_drift_test_terraform(
+        temp: &TestDirectory,
+        tf_bin: &Path,
+        marker: &Path,
+    ) -> Result<()> {
+        temp.write_executable(
+            tf_bin,
+            &format!(
+                r#"#!/usr/bin/env bash
+# Fake OpenTofu saves a different plan for each module.
+set -euo pipefail
+module=$(basename "$(dirname "$(dirname "$PWD")")")
+printf '%s:%s\n' "$module" "$*" >> '{}'
+case $1 in
+init|state) exit 0 ;;
+show) cat "$3"; exit 0 ;;
+plan) plan=${{4#-out=}} ;;
+esac
+case $module in
+alpha)
+	cat > "$plan" <<'JSON'
+{{
+  "format_version": "1.2",
+  "resource_changes": [
+    {{
+      "address": "data.directory.members",
+      "mode": "data",
+      "action_reason": "read_because_check_nested",
+      "change": {{"actions": ["read"]}}
+    }}
+  ],
+  "checks": [{{"address": {{"to_display": "check.healthy"}}, "status": "pass"}}]
+}}
+JSON
+	exit 2 ;;
+beta)
+	cat > "$plan" <<'JSON'
+{{
+  "format_version": "1.2",
+  "resource_changes": [
+    {{
+      "address": "data.directory.members",
+      "mode": "data",
+      "action_reason": "read_because_check_nested",
+      "change": {{"actions": ["read"]}}
+    }},
+    {{
+      "address": "terraform_data.changed",
+      "mode": "managed",
+      "change": {{"actions": ["update"]}}
+    }}
+  ],
+  "checks": [{{"address": {{"to_display": "check.healthy"}}, "status": "pass"}}]
+}}
+JSON
+	exit 2 ;;
+gamma) exit 9 ;;
+delta)
+	printf '%s\n' '{{"format_version":"1.2","checks":[{{"address":{{"to_display":"check.unmanaged_member"}},"status":"fail"}}]}}' > "$plan"
+	exit 0 ;;
+epsilon)
+	printf '%s\n' '{{"format_version":"1.2","checks":[{{"address":{{"to_display":"check.lookup_denied"}},"status":"error"}}]}}' > "$plan"
+	exit 0 ;;
+esac
+"#,
+                marker.display()
+            ),
+        )
     }
 
     #[test]

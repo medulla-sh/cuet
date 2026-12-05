@@ -222,6 +222,10 @@ pub enum ModulesCommand {
     /// Pass --drift to additionally run an OpenTofu/Terraform plan for every
     /// populated environment and fail if any plan reports changes. Changes include
     /// both unapplied configuration and infrastructure changed outside Terraform.
+    /// Differences found during refresh do not fail the check unless the plan
+    /// proposes changes for them.
+    /// Scheduled rereads for check blocks do not count as changes, but assertions
+    /// that fail or cannot be verified still fail the drift check.
     /// Drift checks may initialize generated working directories, download
     /// providers, refresh remote objects, and lock state.
     ///
@@ -229,7 +233,7 @@ pub enum ModulesCommand {
     /// workspace. Failures are collected and reported after all discoverable
     /// environments have been checked.
     Check {
-        /// Run a plan for every populated environment and fail if any plan reports changes
+        /// Run a plan for every environment to check for drift and assertion failures
         #[arg(long)]
         drift: bool,
 
