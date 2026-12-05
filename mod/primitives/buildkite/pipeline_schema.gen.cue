@@ -20,10 +20,10 @@ import (
 	// Configure git checkout behavior. Pipeline-level values are inherited by each
 	// step unless that step overrides the same key. ssh_secret is step-level only
 	// and is not valid here
-	checkout?: #checkout & (null | bool | number | string | [...] | {
+	checkout?: #checkout & {
 		ssh_secret?: error("disallowed")
 		...
-	})
+	}
 	steps!: #pipelineSteps
 
 	#agents: matchN(1, [#agentsObject, #agentsList])
@@ -32,9 +32,7 @@ import (
 	#agentsList: [...string]
 
 	// Query rules to target specific agents
-	#agentsObject: {
-		...
-	}
+	#agentsObject: {...}
 
 	// Whether to proceed with this step and further steps if a step named in the
 	// depends_on attribute fails
@@ -55,7 +53,15 @@ import (
 		signal?: string
 
 		// The exit signal reason, if any, that may be retried
-		signal_reason?: "*" | "none" | "agent_incompatible" | "agent_refused" | "agent_stop" | "cancel" | "process_run_error" | "signature_rejected" | "stack_error"
+		signal_reason?: "*" |
+			"none" |
+			"agent_incompatible" |
+			"agent_refused" |
+			"agent_stop" |
+			"cancel" |
+			"process_run_error" |
+			"signature_rejected" |
+			"stack_error"
 	})
 
 	#automaticRetryList: [...#automaticRetry]
@@ -86,15 +92,29 @@ import (
 	#branches: matchN(>=1, [string, [...string]])
 
 	// Array of notification options for this step
-	#buildNotify: [...matchN(1, [#notifySimple, #notifyEmail, #notifyBasecamp, #notifySlack, #notifyWebhook, #notifyPagerduty, #notifyGithubCommitStatus, #notifyGithubCheck])]
+	#buildNotify: [
+		...matchN(1, [
+			#notifySimple,
+			#notifyEmail,
+			#notifyBasecamp,
+			#notifySlack,
+			#notifyWebhook,
+			#notifyPagerduty,
+			#notifyGithubCommitStatus,
+			#notifyGithubCheck,
+		])
+	]
 
 	// The paths for the caches to be used in the step
-	#cache: matchN(>=1, [string, [...string], {
-		paths!: [...string]
-		size?:  =~"^\\d+g$"
-		name?:  string
-		...
-	}])
+	#cache: matchN(>=1, [
+		string,
+		[...string], {
+			paths!: [...string]
+			size?:  =~"^\\d+g$"
+			name?:  string
+			...
+		},
+	])
 
 	// Whether to cancel the job as soon as the build is marked as failing
 	#cancelOnBuildFailing: true | false | "true" | "false"
@@ -138,9 +158,12 @@ import (
 		// clone/fetch operations. The name must start with a letter, contain only
 		// letters, numbers, and underscores, and must not start with `buildkite` or
 		// `bk` (case-insensitive).
-		ssh_secret?: matchN(0, [null | bool | number | =~"^([Bb][Uu][Ii][Ll][Dd][Kk][Ii][Tt][Ee]|[Bb][Kk])" | [...] | {
-			...
-		}]) & (strings.MinRunes(1) & strings.MaxRunes(255) & =~"^[A-Za-z][A-Za-z0-9_]*$")
+		ssh_secret?: matchN(0, [
+			null | bool | number | =~"^([Bb][Uu][Ii][Ll][Dd][Kk][Ii][Tt][Ee]|[Bb][Kk])" | [...] | {...}
+		]) &
+			strings.MinRunes(1) &
+			strings.MaxRunes(255) &
+			=~"^[A-Za-z][A-Za-z0-9_]*$"
 
 		// Whether to install Git LFS and fetch LFS objects after checkout. An explicit
 		// null is treated as unset
@@ -150,13 +173,19 @@ import (
 		sparse?: close({
 			// Repository-relative directory paths within the worktree, as one path or a
 			// list of paths; cone mode includes each directory recursively, not file globs
-			paths!: matchN(>=1, [#checkoutSparsePath, list.UniqueItems() & [...#checkoutSparsePath] & [_, ...]])
+			paths!: matchN(>=1, [#checkoutSparsePath, list.MinItems(1) & list.UniqueItems() & [...#checkoutSparsePath]])
 		})
 	})
 
-	#checkoutSparsePath: matchN(0, [null | bool | number | =~"^[-\\t\\n\\v\\f\\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]|[\\t\\n\\v\\f\\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]$" | [...] | {
-		...
-	}]) & =~"^[^,\\t\\n\\v\\f\\r]+$"
+	#checkoutSparsePath: matchN(0, [
+		null |
+			bool |
+			number |
+			=~"^[-\\t\\n\\v\\f\\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]|[\\t\\n\\v\\f\\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]$" |
+			[...] |
+			{...}
+	]) &
+		=~"^[^,\\t\\n\\v\\f\\r]+$"
 
 	#commandStep: close({
 		agents?:                   #agents
@@ -252,20 +281,23 @@ import (
 	})
 
 	// Array of notification options for this step
-	#commandStepNotify: [...matchN(1, [#notifySimple, #notifyBasecamp, #notifySlack, #notifyGithubCommitStatus, #notifyGithubCheck])]
+	#commandStepNotify: [
+		...matchN(1, [#notifySimple, #notifyBasecamp, #notifySlack, #notifyGithubCommitStatus, #notifyGithubCheck])
+	]
 
 	// The step keys for a step to depend on
 	#dependsOn: matchN(>=1, [null, string, #dependsOnList])
 
-	#dependsOnList: [...matchN(>=1, [string, close({
-		step?:          string
-		allow_failure?: true | false | "true" | "false"
-	})])]
+	#dependsOnList: [...matchN(>=1, [
+		string,
+		close({
+			step?:          string
+			allow_failure?: true | false | "true" | "false"
+		}),
+	])]
 
 	// Environment variables for this step
-	#env: {
-		...
-	}
+	#env: {...}
 
 	// A list of input fields required to be filled out before unblocking the step
 	#fields: [...matchN(1, [#textField, #selectField])]
@@ -289,7 +321,23 @@ import (
 	})
 
 	// A list of steps
-	#groupSteps: [...matchN(>=1, [#blockStep, #nestedBlockStep, #stringBlockStep, #inputStep, #nestedInputStep, #stringInputStep, #commandStep, #nestedCommandStep, #waitStep, #nestedWaitStep, #stringWaitStep, #triggerStep, #nestedTriggerStep])] & [_, ...]
+	#groupSteps: list.MinItems(1) & [
+		...matchN(>=1, [
+			#blockStep,
+			#nestedBlockStep,
+			#stringBlockStep,
+			#inputStep,
+			#nestedInputStep,
+			#stringInputStep,
+			#commandStep,
+			#nestedCommandStep,
+			#waitStep,
+			#nestedWaitStep,
+			#stringWaitStep,
+			#triggerStep,
+			#nestedTriggerStep,
+		])
+	]
 
 	// A boolean expression that omits the step when false
 	#if: string
@@ -297,13 +345,16 @@ import (
 	// Agent-applied attribute: A glob pattern that omits the step from a build if
 	// it does not match any files changed in the build. Can be a single pattern,
 	// list of patterns, or an object with include/exclude attributes.
-	#ifChanged: matchN(1, [string, [...string], close({
-		// Pattern or list of patterns to include
-		include!: matchN(1, [string, [...string]])
+	#ifChanged: matchN(1, [
+		string,
+		[...string], close({
+			// Pattern or list of patterns to include
+			include!: matchN(1, [string, [...string]])
 
-		// Pattern or list of patterns to exclude
-		exclude?: matchN(1, [string, [...string]])
-	})])
+			// Pattern or list of patterns to exclude
+			exclude?: matchN(1, [string, [...string]])
+		}),
+	])
 
 	// (Kubernetes stack only) The container image to use for this pipeline or step
 	#image: string
@@ -331,9 +382,16 @@ import (
 	})
 
 	// A unique identifier for a step, must not resemble a UUID
-	#key: matchN(0, [null | bool | number | =~"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" | [...] | {
-		...
-	}]) & (strings.MaxRunes(100) & =~"^[a-zA-Z0-9_\\-:${}.,]+$")
+	#key: matchN(0, [
+		null |
+			bool |
+			number |
+			=~"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" |
+			[...] |
+			{...}
+	]) &
+		strings.MaxRunes(100) &
+		=~"^[a-zA-Z0-9_\\-:${}.,]+$"
 
 	// The label that will be displayed in the pipeline visualisation in Buildkite. Supports emoji.
 	#label: string
@@ -349,11 +407,7 @@ import (
 	}
 
 	// Specification of a new or existing Build Matrix combination
-	#matrixAdjustmentsWithObject: {
-		...
-	} & {
-		[string]: string
-	}
+	#matrixAdjustmentsWithObject: {...} & {[string]: string}
 
 	#matrixElement: matchN(1, [string, int, bool])
 
@@ -369,15 +423,9 @@ import (
 		...
 	}
 
-	#matrixSetup: matchN(1, [#matrixElementList, {
-		[=~"^[a-zA-Z0-9_]+$"]: _
-	} & {
-		[string]: [...#matrixElement]
-	}])
+	#matrixSetup: matchN(1, [#matrixElementList, {[=~"^[a-zA-Z0-9_]+$"]: _} & {[string]: [...#matrixElement]}])
 
-	#nestedBlockStep: close({
-		block?: #blockStep
-	})
+	#nestedBlockStep: close({block?: #blockStep})
 
 	#nestedCommandStep: close({
 		command?:  #commandStep
@@ -385,13 +433,9 @@ import (
 		script?:   #commandStep
 	})
 
-	#nestedInputStep: close({
-		input?: #inputStep
-	})
+	#nestedInputStep: close({input?: #inputStep})
 
-	#nestedTriggerStep: close({
-		trigger?: #triggerStep
-	})
+	#nestedTriggerStep: close({trigger?: #triggerStep})
 
 	#nestedWaitStep: close({
 		wait?:   #waitStep
@@ -475,7 +519,7 @@ import (
 	})
 
 	#notifySlackObject: {
-		channels!: [_, ...] & [...=~"^[^ \\t\\n\\v\\f\\r]+$"]
+		channels!: list.MinItems(1) & [...=~"^[^ \\t\\n\\v\\f\\r]+$"]
 		message?:  string
 		...
 	}
@@ -486,7 +530,24 @@ import (
 	})
 
 	// A list of steps
-	#pipelineSteps: [...matchN(>=1, [#blockStep, #nestedBlockStep, #stringBlockStep, #inputStep, #nestedInputStep, #stringInputStep, #commandStep, #nestedCommandStep, #waitStep, #nestedWaitStep, #stringWaitStep, #triggerStep, #nestedTriggerStep, #groupStep])]
+	#pipelineSteps: [
+		...matchN(>=1, [
+			#blockStep,
+			#nestedBlockStep,
+			#stringBlockStep,
+			#inputStep,
+			#nestedInputStep,
+			#stringInputStep,
+			#commandStep,
+			#nestedCommandStep,
+			#waitStep,
+			#nestedWaitStep,
+			#stringWaitStep,
+			#triggerStep,
+			#nestedTriggerStep,
+			#groupStep,
+		])
+	]
 
 	#plugins: matchN(>=1, [#pluginsList, #pluginsObject])
 
@@ -494,9 +555,7 @@ import (
 	#pluginsList: [...matchN(1, [string, struct.MaxFields(1)])]
 
 	// A map of plugins for this step. Deprecated: please use the array syntax.
-	#pluginsObject: {
-		...
-	}
+	#pluginsObject: {...}
 
 	// Priority of all jobs in the pipeline, higher priorities are assigned to
 	// agents. When set pipeline-wide, it applies to all steps that do not have
@@ -508,9 +567,7 @@ import (
 
 	// A list of secret names or a mapping of environment variable names to secret
 	// names to be made available to the build or step
-	#secrets: matchN(>=1, [[...string], {
-		[string]: string
-	}])
+	#secrets: matchN(>=1, [[...string], {[string]: string}])
 
 	#selectField: close({
 		// The text input name
@@ -527,7 +584,7 @@ import (
 
 		// Whether more than one option may be selected
 		multiple?: true | false | "true" | "false"
-		options!:  [_, ...] & [...#selectFieldOption]
+		options!:  list.MinItems(1) & [...#selectFieldOption]
 
 		// Whether the field is required for form submission
 		required?: true | false | "true" | "false"
@@ -612,9 +669,7 @@ import (
 			message?: string
 
 			// Meta-data for the build
-			meta_data?: {
-				...
-			}
+			meta_data?: {...}
 		})
 		depends_on?: #dependsOn
 		if?:         #if
