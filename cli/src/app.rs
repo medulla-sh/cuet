@@ -574,7 +574,7 @@ fn check_modules(
         })?;
     }
 
-    progress.print_plain();
+    progress.print_results();
 
     if failures.is_empty() {
         return Ok(());

@@ -1,25 +1,20 @@
 use indicatif::{MultiProgress, ProgressBar, ProgressDrawTarget, ProgressStyle};
-use std::io::{IsTerminal, stderr};
+use owo_colors::{OwoColorize, Style};
 use std::time::Duration;
 
 const TICK_INTERVAL: Duration = Duration::from_millis(80);
 
 pub struct CheckProgress {
+    progress: MultiProgress,
     bars: Vec<ProgressBar>,
     labels: Vec<String>,
     statuses: Vec<Option<bool>>,
-    interactive: bool,
 }
 
 impl CheckProgress {
     pub fn new(labels: impl IntoIterator<Item = String>) -> Self {
         let labels: Vec<_> = labels.into_iter().collect();
-        let interactive = stderr().is_terminal();
-        let progress = if interactive {
-            MultiProgress::with_draw_target(ProgressDrawTarget::stderr())
-        } else {
-            MultiProgress::with_draw_target(ProgressDrawTarget::hidden())
-        };
+        let progress = MultiProgress::with_draw_target(ProgressDrawTarget::stderr());
         let style = ProgressStyle::with_template("{spinner:.cyan} {msg}")
             .expect("check progress template should be valid")
             .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏");
@@ -39,10 +34,10 @@ impl CheckProgress {
         let statuses = vec![None; labels.len()];
 
         Self {
+            progress,
             bars,
             labels,
             statuses,
-            interactive,
         }
     }
 
@@ -54,17 +49,26 @@ impl CheckProgress {
         self.finish(index, false);
     }
 
-    pub fn print_plain(&self) {
-        if self.interactive {
-            return;
-        }
+    pub fn print_results(self) {
+        // Spinner rows are transient and may leave the cursor on the last row.
+        let _ = self.progress.clear();
+        let interactive = !self.progress.is_hidden();
+        let color = std::env::var_os("NO_COLOR").is_none()
+            && std::env::var("TERM").is_ok_and(|term| term != "dumb");
         for (label, status) in self.labels.iter().zip(&self.statuses) {
-            let status = if *status == Some(true) {
-                "PASS"
+            let succeeded = *status == Some(true);
+            if interactive {
+                let (symbol, style) = if succeeded {
+                    ("✓", Style::new().green())
+                } else {
+                    ("✗", Style::new().red())
+                };
+                let style = if color { style } else { Style::new() };
+                eprintln!("{} Checking {label}", symbol.style(style));
             } else {
-                "FAIL"
-            };
-            eprintln!("{status} Checking {label}");
+                let status = if succeeded { "PASS" } else { "FAIL" };
+                eprintln!("{status} Checking {label}");
+            }
         }
     }
 

@@ -1,4 +1,6 @@
 use std::fs;
+use std::io::Read;
+use std::os::fd::FromRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
@@ -48,6 +50,62 @@ if [[ -n $output ]]; then
 fi
 "#,
     );
+}
+
+#[test]
+fn test_modules_check_keeps_result_when_stderr_is_a_terminal() {
+    let (temp, root) = workspace(1);
+    let cue = temp.path().join("cue");
+    write_cue(&cue);
+    let mut master = -1;
+    let mut slave = -1;
+    let mut size = libc::winsize {
+        ws_row: 24,
+        ws_col: 80,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    // openpty writes two new descriptors and borrows the terminal size.
+    assert_eq!(
+        unsafe {
+            libc::openpty(
+                &raw mut master,
+                &raw mut slave,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &raw mut size,
+            )
+        },
+        0
+    );
+    // The successful call returned ownership of both descriptors.
+    let (mut master, slave) =
+        unsafe { (fs::File::from_raw_fd(master), fs::File::from_raw_fd(slave)) };
+    let output = Command::new(env!("CARGO_BIN_EXE_cuet"))
+        .env("TERM", "xterm")
+        .env_remove("NO_COLOR")
+        .args(["--workspace", root.to_str().unwrap()])
+        .args(["--cue-path", cue.to_str().unwrap()])
+        .args(["modules", "check", "/module-0:dev"])
+        .stderr(slave)
+        .output()
+        .unwrap();
+    let mut terminal = Vec::new();
+    if let Err(error) = master.read_to_end(&mut terminal) {
+        // On Linux the master reports EIO after the last slave is closed.
+        assert_eq!(error.raw_os_error(), Some(libc::EIO));
+    }
+
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty());
+    let terminal = String::from_utf8(terminal).unwrap();
+    assert!(terminal.split_inclusive('\n').any(|line| {
+        line.ends_with('\n')
+            && line.contains("\x1b[32m✓\x1b[0m")
+            && line
+                .trim_end_matches(['\r', '\n'])
+                .ends_with("module-0:dev")
+    }));
 }
 
 #[test]
