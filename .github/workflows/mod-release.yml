@@ -18,7 +18,7 @@ jobs:
       - name: Install CUE
         uses: cue-lang/setup-cue@v1.0.1
         with:
-          version: v0.17.1
+          version: v0.18.0
       - name: Generate Buildkite pipeline schema
         working-directory: mod
         run: ../scripts/generate-buildkite-schema.sh
