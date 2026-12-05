@@ -20,10 +20,12 @@ if [[ "$actual_sha256" != "$schema_sha256" ]]; then
 	exit 1
 fi
 
+# Keep nonempty list constraints structural inside pipeline disjunctions.
 cue import jsonschema \
 	--package buildkite \
 	--path '#PipelineDefinition:' \
-	--outfile "$generated_path" \
-	"$schema_path"
+	--outfile - \
+	"$schema_path" |
+	sed 's/list\.MinItems(1)/[_, ...]/g' >"$generated_path"
 cue fmt "$generated_path"
 mv "$generated_path" "$output_path"

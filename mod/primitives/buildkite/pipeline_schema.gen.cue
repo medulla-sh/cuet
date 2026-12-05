@@ -173,7 +173,7 @@ import (
 		sparse?: close({
 			// Repository-relative directory paths within the worktree, as one path or a
 			// list of paths; cone mode includes each directory recursively, not file globs
-			paths!: matchN(>=1, [#checkoutSparsePath, list.MinItems(1) & list.UniqueItems() & [...#checkoutSparsePath]])
+			paths!: matchN(>=1, [#checkoutSparsePath, [_, ...] & list.UniqueItems() & [...#checkoutSparsePath]])
 		})
 	})
 
@@ -321,7 +321,7 @@ import (
 	})
 
 	// A list of steps
-	#groupSteps: list.MinItems(1) & [
+	#groupSteps: [_, ...] & [
 		...matchN(>=1, [
 			#blockStep,
 			#nestedBlockStep,
@@ -519,7 +519,7 @@ import (
 	})
 
 	#notifySlackObject: {
-		channels!: list.MinItems(1) & [...=~"^[^ \\t\\n\\v\\f\\r]+$"]
+		channels!: [_, ...] & [...=~"^[^ \\t\\n\\v\\f\\r]+$"]
 		message?:  string
 		...
 	}
@@ -584,7 +584,7 @@ import (
 
 		// Whether more than one option may be selected
 		multiple?: true | false | "true" | "false"
-		options!:  list.MinItems(1) & [...#selectFieldOption]
+		options!:  [_, ...] & [...#selectFieldOption]
 
 		// Whether the field is required for form submission
 		required?: true | false | "true" | "false"
