@@ -22,9 +22,19 @@ jobs:
       - name: Generate Buildkite pipeline schema
         working-directory: mod
         run: ../scripts/generate-buildkite-schema.sh
-      - name: Tidy module
+      - name: Check module dependencies
         working-directory: mod
-        run: cue mod tidy
+        run: cue mod tidy --check
+      - name: Verify clean module checkout
+        if: ${{ always() }}
+        run: |
+          status="$(git status --porcelain=v1 --untracked-files=all -- mod)"
+          if [[ -n "$status" ]]; then
+            printf 'Module checkout is dirty:\n%s\n' "$status"
+            git diff HEAD --summary -- mod
+            git diff HEAD -- mod/cue.mod/module.cue mod/primitives/buildkite/pipeline_schema.gen.cue
+            exit 1
+          fi
       - name: Publish module
         working-directory: mod
         run: |
