@@ -96,6 +96,10 @@ impl Workspace {
     pub fn module_package(&self) -> &str {
         &self.module_package
     }
+
+    pub fn is_module(&self) -> bool {
+        self.target_dir.join(MODULE_MARKER).is_file()
+    }
 }
 
 pub fn resolve_root(current_dir: &Path, root_override: Option<&Path>) -> Result<PathBuf> {

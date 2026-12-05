@@ -208,10 +208,10 @@ impl MigrationCommand {
 pub enum ModulesCommand {
     /// List modules in the cuet workspace
     List,
-    /// Check CUE exports for every populated module environment
+    /// Check CUE exports for populated module environments
     ///
-    /// Discovers every module in the workspace and every environment present in its
-    /// evaluated infra.in. For each environment, exports the final
+    /// Checks every populated environment in the workspace if no targets are
+    /// given. For each selected environment, exports the final
     /// infra.out[ENV].terraform value with CUE.
     ///
     /// Without --drift, this only checks that the generated Terraform configuration
@@ -220,7 +220,7 @@ pub enum ModulesCommand {
     /// Terraform or state files.
     ///
     /// Pass --drift to additionally run an OpenTofu/Terraform plan for every
-    /// populated environment and fail if any plan reports changes. Changes include
+    /// selected environment and fail if any plan reports changes. Changes include
     /// both unapplied configuration and infrastructure changed outside Terraform.
     /// Differences found during refresh do not fail the check unless the plan
     /// proposes changes for them.
@@ -229,10 +229,14 @@ pub enum ModulesCommand {
     /// Drift checks may initialize generated working directories, download
     /// providers, refresh remote objects, and lock state.
     ///
-    /// --target is not accepted because this command always checks the whole
-    /// workspace. Failures are collected and reported after all discoverable
-    /// environments have been checked.
+    /// Failures are collected and reported after all selected environments have
+    /// been checked.
     Check {
+        /// Modules or module environments to check. Paths are relative to the
+        /// current directory, or to the workspace root if prefixed with `/`.
+        #[arg(value_name = "MODULE[:ENV]", add = ArgValueCompleter::new(crate::completions::target_candidates))]
+        targets: Vec<Target>,
+
         /// Run a plan for every environment to check for drift and assertion failures
         #[arg(long)]
         drift: bool,
@@ -417,25 +421,38 @@ mod tests {
             cli.command,
             Commands::Modules {
                 command: ModulesCommand::Check {
+                    targets,
                     drift: false,
                     jobs: None,
                 }
-            }
+            } if targets.is_empty()
         ));
     }
 
     #[test]
     fn test_cli_parses_modules_check_drift() {
-        let cli = Cli::try_parse_from(["cuet", "modules", "check", "--drift"]).unwrap();
+        let cli = Cli::try_parse_from([
+            "cuet",
+            "modules",
+            "check",
+            "--drift",
+            "infra/onepass:global",
+            "/infra/neon",
+        ])
+        .unwrap();
 
         assert!(matches!(
             cli.command,
             Commands::Modules {
                 command: ModulesCommand::Check {
+                    targets,
                     drift: true,
                     jobs: None,
                 }
-            }
+            } if targets == vec![
+                "infra/onepass:global".parse::<Target>().unwrap(),
+                "/infra/neon".parse::<Target>().unwrap(),
+            ]
         ));
     }
 
@@ -450,6 +467,7 @@ mod tests {
                 command: ModulesCommand::Check {
                     drift: true,
                     jobs: Some(jobs),
+                    ..
                 }
             } if jobs.get() == 3
         ));
@@ -470,7 +488,7 @@ mod tests {
         let help = error.to_string();
         assert!(help.contains("exports the final infra.out[ENV].terraform value with CUE"));
         assert!(help.contains("both unapplied configuration and infrastructure changed"));
-        assert!(help.contains("--target is not accepted"));
+        assert!(help.contains("MODULE[:ENV]"));
         assert!(help.contains("--drift"));
     }
 

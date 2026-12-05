@@ -113,8 +113,16 @@ Drift checks require OpenTofu/Terraform, backend access, and any credentials
 needed to refresh providers and remote state. They may initialize generated
 working directories, download providers, and lock state. Plans run concurrently
 and their output is suppressed; use `--jobs COUNT` to limit concurrency.
-`--target` cannot be used with `modules check` because it always checks the
-whole workspace.
+
+Pass one or more positional targets to check a subset of the workspace:
+
+```bash
+cuet modules check --drift infra/neon:dev /infra/backend
+```
+
+A module path checks all its populated environments; `:ENV` selects one.
+Paths are relative to the current directory, or to the workspace root when
+prefixed with `/`.
 
 ```bash
 cuet tf -t infra/neon:dev plan

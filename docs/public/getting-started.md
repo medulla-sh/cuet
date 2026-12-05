@@ -107,9 +107,16 @@ outside Terraform. Drift checks require OpenTofu/Terraform, backend access, and
 any credentials needed to refresh providers and remote state. They may
 initialize generated working directories, download providers, refresh remote
 objects, and lock state. Plans run concurrently without printing their output.
-Pass `--jobs COUNT` to limit the number of active plans. `--target` cannot be
-used with `modules check` because the command always checks every populated
-environment in the workspace.
+Pass `--jobs COUNT` to limit the number of active plans. Without positional
+targets, `modules check` checks every populated environment in the workspace.
+To limit the check, pass module paths or `MODULE:ENV` pairs:
+
+```bash
+cuet modules check --drift infra/neon:dev /infra/backend:global
+```
+
+As with single-target commands, a bare path resolves from the current
+directory and a path beginning with `/` resolves from the workspace root.
 
 ## Useful commands
 

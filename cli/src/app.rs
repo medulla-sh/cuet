@@ -1,4 +1,6 @@
-use crate::cli::{Cli, Commands, CueCommand, MigrationCommand, ModulesCommand, Target};
+use crate::cli::{
+    Cli, Commands, CueCommand, MigrationCommand, ModuleTarget, ModulesCommand, Target,
+};
 use crate::completions;
 use crate::environment;
 use crate::execution::{
@@ -13,6 +15,7 @@ use crate::terraform;
 use crate::workspace::{Workspace, discover_modules, resolve_root};
 use clap::CommandFactory;
 use miette::{IntoDiagnostic, Result};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
 use std::process::ExitStatus;
@@ -57,8 +60,7 @@ fn run_from(
                     "--drift cannot be used with --use-local-backend; drift checks must plan against the configured backend"
                 ));
             }
-            let root = resolve_root(current_dir, cli.workspace.as_deref())?;
-            run_modules(command, &root, cli, output)?;
+            run_modules(command, current_dir, cli, output)?;
             Ok(None)
         }
         Commands::Cue { target, command } => run_target_command(
@@ -280,18 +282,24 @@ fn log_target_configuration(
 
 fn run_modules(
     command: &ModulesCommand,
-    root: &std::path::Path,
+    current_dir: &std::path::Path,
     cli: &Cli,
     output: &mut impl Write,
 ) -> Result<()> {
+    let root = resolve_root(current_dir, cli.workspace.as_deref())?;
     match command {
         ModulesCommand::List => {
-            for module in discover_modules(root)? {
+            for module in discover_modules(&root)? {
                 writeln!(output, "{module}").into_diagnostic()?;
             }
             Ok(())
         }
-        ModulesCommand::Check { drift, jobs } => {
+        ModulesCommand::Check {
+            targets,
+            drift,
+            jobs,
+        } => {
+            let selection = resolve_check_targets(&root, current_dir, targets)?;
             let cue_bin = resolve_tool(
                 cli.cue_path
                     .as_deref()
@@ -312,7 +320,7 @@ fn run_modules(
                 "null"
             };
             check_modules(
-                root,
+                &selection,
                 &cue_bin,
                 tf_bin.as_deref(),
                 backend_override_value,
@@ -323,9 +331,61 @@ fn run_modules(
     }
 }
 
+struct ModuleCheck {
+    workspace: Workspace,
+    all_environments: bool,
+    environments: BTreeSet<String>,
+}
+
+fn resolve_check_targets(
+    root: &std::path::Path,
+    current_dir: &std::path::Path,
+    targets: &[Target],
+) -> Result<Vec<(String, ModuleCheck)>> {
+    let discovered;
+    let targets = if targets.is_empty() {
+        discovered = discover_modules(root)?
+            .into_iter()
+            .map(|module| Target {
+                module: ModuleTarget::WorkspaceRelative(module.into()),
+                environment: None,
+            })
+            .collect::<Vec<_>>();
+        &discovered
+    } else {
+        targets
+    };
+
+    let mut selection = BTreeMap::new();
+    for target in targets {
+        let workspace = Workspace::resolve(current_dir, Some(root), &target.module)?;
+        if !workspace.is_module() {
+            return Err(miette::miette!(
+                "Target directory '{}' is not a cuet module",
+                workspace.target_dir().display()
+            ));
+        }
+        let module = match workspace.module_name() {
+            "" => ".".to_owned(),
+            name => name.to_owned(),
+        };
+        let check = selection.entry(module).or_insert_with(|| ModuleCheck {
+            workspace,
+            all_environments: false,
+            environments: BTreeSet::new(),
+        });
+        if let Some(environment) = &target.environment {
+            check.environments.insert(environment.clone());
+        } else {
+            check.all_environments = true;
+        }
+    }
+    Ok(selection.into_iter().collect())
+}
+
 #[allow(clippy::too_many_lines)]
 fn check_modules(
-    root: &std::path::Path,
+    selection: &[(String, ModuleCheck)],
     cue_bin: &std::path::Path,
     tf_bin: Option<&std::path::Path>,
     backend_override_value: &str,
@@ -333,28 +393,17 @@ fn check_modules(
     jobs: Option<NonZeroUsize>,
 ) -> Result<()> {
     let mut failures = Vec::new();
-    let workspaces = discover_modules(root)?
-        .into_iter()
-        .map(|module| {
-            let workspace = Workspace::resolve_workspace_relative(
-                root,
-                Some(root),
-                std::path::Path::new(&module),
-            )?;
-            Ok((module, workspace))
-        })
-        .collect::<Result<Vec<_>>>()?;
     let workers = thread::available_parallelism().map_or(1, usize::from);
     let mut checks = Vec::new();
     let mut successful_checks = Vec::new();
 
-    for chunk in workspaces.chunks(workers) {
+    for chunk in selection.chunks(workers) {
         let results = thread::scope(|scope| {
             let handles: Vec<_> = chunk
                 .iter()
-                .map(|(_, workspace)| {
+                .map(|(_, check)| {
                     scope.spawn(|| {
-                        environment::populated(cue_bin, workspace, backend_override_value)
+                        environment::populated(cue_bin, &check.workspace, backend_override_value)
                     })
                 })
                 .collect();
@@ -368,15 +417,21 @@ fn check_modules(
                 .collect::<Result<Vec<_>>>()
         })?;
 
-        for ((module, workspace), result) in chunk.iter().zip(results) {
+        for ((module, check), result) in chunk.iter().zip(results) {
             match result {
                 Ok(environments) => {
-                    let mut environments: Vec<_> = environments.into_iter().collect();
-                    environments.sort();
+                    failures.extend(check.environments.difference(&environments).map(
+                        |environment| {
+                            format!("{module}:{environment}: Environment is not populated")
+                        },
+                    ));
                     checks.extend(
                         environments
                             .into_iter()
-                            .map(|environment| (module.as_str(), workspace, environment)),
+                            .filter(|env| {
+                                check.all_environments || check.environments.contains(env)
+                            })
+                            .map(|env| (module.as_str(), &check.workspace, env)),
                     );
                 }
                 Err(error) => failures.push(format!("{module}: {error}")),
@@ -1206,6 +1261,7 @@ fi
             use_local_backend: false,
             command: Commands::Modules {
                 command: ModulesCommand::Check {
+                    targets: Vec::new(),
                     drift: false,
                     jobs: None,
                 },
@@ -1253,6 +1309,7 @@ fi
         cli.cue_path = Some(cue_bin);
         cli.command = Commands::Modules {
             command: ModulesCommand::Check {
+                targets: Vec::new(),
                 drift: false,
                 jobs: None,
             },
@@ -1265,12 +1322,86 @@ fi
     }
 
     #[test]
+    fn test_modules_check_deduplicates_relative_and_workspace_targets() -> Result<()> {
+        let temp = TestDirectory::new()?;
+        let mut cli = modules_cli(&temp)?;
+        let root = cli.workspace.as_ref().unwrap();
+        let current = root.join("infra");
+        let selected = current.join("selected");
+        let other = root.join("other");
+        for module in [&selected, &other] {
+            fs::create_dir_all(module).into_diagnostic()?;
+            fs::write(module.join("cuet.cue"), "").into_diagnostic()?;
+        }
+        let cue_bin = temp.path().join("cue");
+        temp.write_executable(
+            &cue_bin,
+            r#"#!/usr/bin/env bash
+# Fake CUE reports and records exports for the selected modules only.
+set -euo pipefail
+case ${PWD##*/} in
+    selected|other) ;;
+    *) exit 9 ;;
+esac
+case $4 in
+    *'["in"]'*) printf '["prod","dev"]' ;;
+    *'["prod"]'*) printf 'prod\n' >> exports ;;
+    *'["dev"]'*) printf 'dev\n' >> exports ;;
+    *) exit 9 ;;
+esac
+"#,
+        )?;
+        cli.cue_path = Some(cue_bin);
+        cli.command = Commands::Modules {
+            command: ModulesCommand::Check {
+                targets: [
+                    "selected",
+                    "/infra/selected:prod",
+                    "/other:dev",
+                    "../other:dev",
+                ]
+                .into_iter()
+                .map(|target| target.parse().unwrap())
+                .collect(),
+                drift: false,
+                jobs: None,
+            },
+        };
+
+        run_from(&cli, &current, &mut Vec::new())?;
+
+        let recorded = fs::read_to_string(selected.join("exports")).into_diagnostic()?;
+        let mut environments: Vec<_> = recorded.lines().collect();
+        environments.sort_unstable();
+        assert_eq!(environments, ["dev", "prod"]);
+        assert_eq!(
+            fs::read_to_string(other.join("exports")).into_diagnostic()?,
+            "dev\n"
+        );
+
+        cli.command = Commands::Modules {
+            command: ModulesCommand::Check {
+                targets: vec!["selected:missing".parse().unwrap()],
+                drift: false,
+                jobs: None,
+            },
+        };
+        assert!(run_from(&cli, &current, &mut Vec::new()).is_err());
+        assert_eq!(
+            fs::read_to_string(selected.join("exports")).into_diagnostic()?,
+            recorded
+        );
+        Ok(())
+    }
+
+    #[test]
     fn test_modules_check_drift_rejects_local_backend() -> Result<()> {
         let temp = TestDirectory::new()?;
         let mut cli = modules_cli(&temp)?;
         cli.use_local_backend = true;
         cli.command = Commands::Modules {
             command: ModulesCommand::Check {
+                targets: Vec::new(),
                 drift: true,
                 jobs: None,
             },
@@ -1331,6 +1462,7 @@ fi
             use_local_backend: false,
             command: Commands::Modules {
                 command: ModulesCommand::Check {
+                    targets: Vec::new(),
                     drift: true,
                     jobs: None,
                 },
@@ -1471,6 +1603,7 @@ touch '{}'
         cli.tf_path = Some(tf_bin);
         cli.command = Commands::Modules {
             command: ModulesCommand::Check {
+                targets: Vec::new(),
                 drift: true,
                 jobs: None,
             },
