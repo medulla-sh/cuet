@@ -16,11 +16,11 @@ import (
 
 #ZoneCustomFirewall: {
 	in: {
-		#import?: string
+		#import?:  string
 		#history?: [...T.#TerraformResourceHistoryEntry]
-		name:   string & !=""
-		zoneId: string & !=""
-		zone:   string & !=""
+		name:      string & !=""
+		zoneId:    string & !=""
+		zone:      string & !=""
 		// Use a Terraform expression when rules are driven by Terraform inputs.
 		rules: [...#ZoneCustomFirewallRule] | (string & =~#"(?s)^\$\{.+\}$"#)
 	}
@@ -95,15 +95,17 @@ import (
 		}
 	}
 
-	let firewall = #ZoneCustomFirewall & {"in": {
-		name:   "\(in.name)-custom-firewall"
-		zone:   in.zone
-		zoneId: "${\(refs.zone).id}"
-		rules:  in.customFirewallRules
-		if in.#imports.customFirewall != _|_ {
-			#import: in.#imports.customFirewall
+	let firewall = #ZoneCustomFirewall & {
+		"in": {
+			name:   "\(in.name)-custom-firewall"
+			zone:   in.zone
+			zoneId: "${\(refs.zone).id}"
+			rules:  in.customFirewallRules
+			if in.#imports.customFirewall != _|_ {
+				#import: in.#imports.customFirewall
+			}
 		}
-	}}
+	}
 
 	refs: {
 		zone:          "cloudflare_zone.\(in.name)"
