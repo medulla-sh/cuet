@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::Read;
+use std::io::{BufRead, BufReader, Write};
 use std::os::fd::FromRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -79,7 +79,7 @@ fn test_modules_check_keeps_result_when_stderr_is_a_terminal() {
         0
     );
     // The successful call returned ownership of both descriptors.
-    let (mut master, slave) =
+    let (master, mut slave) =
         unsafe { (fs::File::from_raw_fd(master), fs::File::from_raw_fd(slave)) };
     let output = Command::new(env!("CARGO_BIN_EXE_cuet"))
         .env("TERM", "xterm")
@@ -87,25 +87,26 @@ fn test_modules_check_keeps_result_when_stderr_is_a_terminal() {
         .args(["--workspace", root.to_str().unwrap()])
         .args(["--cue-path", cue.to_str().unwrap()])
         .args(["modules", "check", "/module-0:dev"])
-        .stderr(slave)
+        .stderr(slave.try_clone().unwrap())
         .output()
         .unwrap();
-    let mut terminal = Vec::new();
-    if let Err(error) = master.read_to_end(&mut terminal) {
-        // On Linux the master reports EIO after the last slave is closed.
-        assert_eq!(error.raw_os_error(), Some(libc::EIO));
-    }
+    // Keep the slave open while reading, since closing it can discard unread output.
+    let end_marker = "end-of-check-output";
+    writeln!(slave, "{end_marker}").unwrap();
+    let lines: Vec<_> = BufReader::new(master)
+        .lines()
+        .map(Result::unwrap)
+        .take_while(|line| !line.ends_with(end_marker))
+        .collect();
 
     assert!(output.status.success());
     assert!(output.stdout.is_empty());
-    let terminal = String::from_utf8(terminal).unwrap();
-    assert!(terminal.split_inclusive('\n').any(|line| {
-        line.ends_with('\n')
-            && line.contains("\x1b[32m✓\x1b[0m")
-            && line
-                .trim_end_matches(['\r', '\n'])
-                .ends_with("module-0:dev")
-    }));
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("\x1b[32m✓\x1b[0m") && line.ends_with("module-0:dev")),
+        "{lines:?}"
+    );
 }
 
 #[test]

@@ -113,6 +113,9 @@ Drift checks require OpenTofu/Terraform, backend access, and any credentials
 needed to refresh providers and remote state. They may initialize generated
 working directories, download providers, and lock state. Plans run concurrently
 and their output is suppressed; use `--jobs COUNT` to limit concurrency.
+The report lists failures separately from targets with proposed changes and
+prints a `cuet modules apply` command for the changed targets. Use `--verbose`
+to see individual actions.
 
 Pass one or more positional targets to check a subset of the workspace:
 

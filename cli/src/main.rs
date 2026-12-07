@@ -23,7 +23,14 @@ fn main() -> Result<()> {
     completions::complete();
 
     let cli = cli::Cli::parse();
-    if let Some(status) = app::run(&cli)?
+    let result = app::run(&cli);
+    if let Err(error) = &result
+        && let Some(report) = error.downcast_ref::<drift::DriftReport>()
+    {
+        eprint!("{report}");
+        std::process::exit(1);
+    }
+    if let Some(status) = result?
         && !status.success()
     {
         std::process::exit(status.code().unwrap_or(1));

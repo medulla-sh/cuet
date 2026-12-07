@@ -49,7 +49,7 @@ impl CheckProgress {
         self.finish(index, false);
     }
 
-    pub fn print_results(self) {
+    pub fn print_results(self, show_failures: bool) {
         // Spinner rows are transient and may leave the cursor on the last row.
         let _ = self.progress.clear();
         let interactive = !self.progress.is_hidden();
@@ -57,6 +57,9 @@ impl CheckProgress {
             && std::env::var("TERM").is_ok_and(|term| term != "dumb");
         for (label, status) in self.labels.iter().zip(&self.statuses) {
             let succeeded = *status == Some(true);
+            if !succeeded && !show_failures {
+                continue;
+            }
             if interactive {
                 let (symbol, style) = if succeeded {
                     ("✓", Style::new().green())

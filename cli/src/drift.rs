@@ -80,10 +80,114 @@ impl fmt::Display for PlannedChange {
         if self.actions != ["no-op"] {
             write!(f, "{} ", self.actions.join(", "))?;
         }
-        if self.output {
-            write!(f, "output ")?;
-        }
         f.write_str(&self.address)
+    }
+}
+
+#[derive(Debug)]
+pub struct DriftReport {
+    pub failures: Vec<String>,
+    pub changed: BTreeMap<String, Vec<PlannedChange>>,
+    pub apply_options: Vec<String>,
+    pub verbose: bool,
+}
+
+impl std::error::Error for DriftReport {}
+impl miette::Diagnostic for DriftReport {}
+
+impl fmt::Display for DriftReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if !self.failures.is_empty() {
+            writeln!(f, "Failed targets:")?;
+            for failure in &self.failures {
+                writeln!(f, "  {}", failure.lines().next().unwrap_or_default())?;
+            }
+        }
+
+        if !self.changed.is_empty() {
+            if !self.failures.is_empty() {
+                writeln!(f)?;
+            }
+            writeln!(f, "Changed targets:")?;
+            for (target, changes) in &self.changed {
+                writeln!(f, "  {target}  {}", ChangeCounts::from_plan(changes))?;
+                if self.verbose {
+                    for change in changes {
+                        writeln!(f, "    {change}")?;
+                    }
+                }
+            }
+            let command = shell_words::join(
+                std::iter::once("cuet")
+                    .chain(self.apply_options.iter().map(String::as_str))
+                    .chain(["modules", "apply"])
+                    .chain(self.changed.keys().map(String::as_str)),
+            );
+            writeln!(f, "\nTo apply, use this command:\n  {command}")?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ChangeCounts {
+    added: usize,
+    removed: usize,
+    changed: usize,
+    imports: usize,
+    moves: usize,
+    outputs: usize,
+    forgotten: usize,
+    reads: usize,
+    other: usize,
+}
+
+impl ChangeCounts {
+    fn from_plan(changes: &[PlannedChange]) -> Self {
+        let mut counts = Self::default();
+        for change in changes {
+            if change.output {
+                counts.outputs += 1;
+                continue;
+            }
+            counts.imports += usize::from(change.importing);
+            counts.moves += usize::from(change.previous_address.is_some());
+            for action in &change.actions {
+                match action.as_str() {
+                    "create" => counts.added += 1,
+                    "delete" => counts.removed += 1,
+                    "update" => counts.changed += 1,
+                    "forget" => counts.forgotten += 1,
+                    "read" => counts.reads += 1,
+                    "no-op" => {}
+                    _ => counts.other += 1,
+                }
+            }
+        }
+        counts
+    }
+}
+
+impl fmt::Display for ChangeCounts {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} added, {} removed, {} changed",
+            self.added, self.removed, self.changed
+        )?;
+        for (count, label) in [
+            (self.imports, "imported"),
+            (self.moves, "moved"),
+            (self.outputs, "output changes"),
+            (self.forgotten, "forgotten"),
+            (self.reads, "reads"),
+            (self.other, "other actions"),
+        ] {
+            if count != 0 {
+                write!(f, ", {count} {label}")?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -155,7 +259,7 @@ pub fn inspect_plan(json: &[u8], reports_changes: bool) -> Result<Vec<PlannedCha
 
 #[cfg(test)]
 mod tests {
-    use super::inspect_plan;
+    use super::{ChangeCounts, inspect_plan};
 
     #[test]
     fn test_refresh_differences_without_proposed_changes_pass() {
@@ -171,5 +275,36 @@ mod tests {
         let result = inspect_plan(plan, false);
 
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_change_counts_include_replacements_and_state_only_actions() {
+        let json = br#"{
+            "format_version": "1.2",
+            "resource_changes": [
+                {"address":"test.replaced","mode":"managed","change":{"actions":["delete","create"]}},
+                {"address":"test.updated","mode":"managed","change":{"actions":["update"]}},
+                {"address":"test.new","previous_address":"test.old","mode":"managed","change":{"actions":["no-op"]}},
+                {"address":"test.imported","mode":"managed","change":{"actions":["no-op"],"importing":{"id":"id"}}},
+                {"address":"test.forgotten","mode":"managed","change":{"actions":["forget"]}}
+            ],
+            "output_changes": {"endpoint":{"actions":["update"]}}
+        }"#;
+
+        let changes = inspect_plan(json, true).unwrap();
+
+        assert_eq!(
+            ChangeCounts::from_plan(&changes),
+            ChangeCounts {
+                added: 1,
+                removed: 1,
+                changed: 1,
+                imports: 1,
+                moves: 1,
+                outputs: 1,
+                forgotten: 1,
+                ..ChangeCounts::default()
+            }
+        );
     }
 }

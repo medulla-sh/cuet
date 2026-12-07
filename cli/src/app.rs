@@ -2,6 +2,7 @@ use crate::cli::{
     Cli, Commands, CueCommand, MigrationCommand, ModuleTarget, ModulesCommand, Target,
 };
 use crate::completions;
+use crate::drift::DriftReport;
 use crate::environment;
 use crate::execution::{
     TerraformMetadata, TerraformPlanner, check_cue_export, resolve_tool, run_cue,
@@ -320,6 +321,12 @@ fn run_modules(
             } else {
                 "null"
             };
+            let report = drift.then(|| DriftReport {
+                failures: Vec::new(),
+                changed: BTreeMap::new(),
+                apply_options: apply_options(cli, &root, &cue_bin, tf_bin.as_deref()),
+                verbose: cli.verbose,
+            });
             check_modules(
                 &selection,
                 &cue_bin,
@@ -327,6 +334,7 @@ fn run_modules(
                 backend_override_value,
                 cli.timeout,
                 *jobs,
+                report,
             )
         }
         ModulesCommand::Apply { targets } => {
@@ -359,6 +367,31 @@ fn run_modules(
             )
         }
     }
+}
+
+fn apply_options(
+    cli: &Cli,
+    root: &std::path::Path,
+    cue_bin: &std::path::Path,
+    tf_bin: Option<&std::path::Path>,
+) -> Vec<String> {
+    let mut options = Vec::new();
+    for (flag, path) in [
+        ("--workspace", cli.workspace.as_ref().map(|_| root)),
+        ("--cue-path", cli.cue_path.as_ref().map(|_| cue_bin)),
+        ("--tf-path", cli.tf_path.as_ref().and(tf_bin)),
+    ] {
+        if let Some(path) = path {
+            options.extend([flag.to_owned(), path.display().to_string()]);
+        }
+    }
+    if let Some(timeout) = cli.timeout {
+        options.extend([
+            "--timeout".to_owned(),
+            humantime::format_duration(timeout).to_string(),
+        ]);
+    }
+    options
 }
 
 struct ModuleCheck {
@@ -415,6 +448,7 @@ fn check_modules(
     backend_override_value: &str,
     timeout: Option<std::time::Duration>,
     jobs: Option<NonZeroUsize>,
+    mut report: Option<DriftReport>,
 ) -> Result<()> {
     let mut failures = Vec::new();
     let workers = thread::available_parallelism().map_or(1, usize::from);
@@ -498,6 +532,14 @@ fn check_modules(
                     }
                 }
                 Ok(output) => {
+                    if report.is_some() {
+                        failures.push(format!(
+                            "{module}:{environment}: Terraform configuration export failed: {}",
+                            output.status
+                        ));
+                        progress.fail(chunk_index * workers + index);
+                        continue;
+                    }
                     let stderr = String::from_utf8_lossy(&output.stderr);
                     let stderr = stderr.trim();
                     let detail = if stderr.is_empty() {
@@ -516,7 +558,7 @@ fn check_modules(
         }
     }
 
-    if let Some(tf_bin) = tf_bin {
+    if let (Some(tf_bin), Some(report)) = (tf_bin, report.as_mut()) {
         let worker_count = jobs.map_or(successful_checks.len(), NonZeroUsize::get);
         let worker_count = worker_count.min(successful_checks.len());
         let planner = TerraformPlanner {
@@ -543,7 +585,9 @@ fn check_modules(
                                 break;
                             };
                             let (_, workspace, environment) = &checks[check_index];
-                            let result = planner.plan(workspace, environment);
+                            let result = planner
+                                .plan(workspace, environment)
+                                .map(|plan| plan.changes);
                             if sender.send((check_index, result)).is_err() {
                                 break;
                             }
@@ -561,17 +605,12 @@ fn check_modules(
                 completed += 1;
                 let (module, _, environment) = &checks[index];
                 match result {
-                    Ok(plan) if plan.changes.is_empty() => progress.succeed(index),
-                    Ok(plan) => {
-                        let addresses = plan
-                            .changes
-                            .iter()
-                            .map(|change| change.address.as_str())
-                            .collect::<Vec<_>>();
-                        failures.push(format!(
-                            "{module}:{environment}: OpenTofu/Terraform plan reports changes: {}",
-                            addresses.join(", ")
-                        ));
+                    Ok(changes) if changes.is_empty() => progress.succeed(index),
+                    Ok(changes) => {
+                        let module = if *module == "." { "" } else { module };
+                        report
+                            .changed
+                            .insert(format!("/{module}:{environment}"), changes);
                         progress.fail(index);
                     }
                     Err(error) => {
@@ -595,12 +634,19 @@ fn check_modules(
         })?;
     }
 
-    progress.print_results();
+    progress.print_results(report.is_none());
 
+    failures.sort();
+    if let Some(mut report) = report {
+        if failures.is_empty() && report.changed.is_empty() {
+            return Ok(());
+        }
+        report.failures = failures;
+        return Err(report.into());
+    }
     if failures.is_empty() {
         return Ok(());
     }
-    failures.sort();
 
     Err(miette::miette!(
         "Module checks failed:\n- {}",
@@ -1495,10 +1541,17 @@ fi
 
         let message = error.to_string();
         assert!(!message.contains("alpha:dev"));
-        assert!(message.contains("terraform_data.changed"));
+        assert!(!message.contains("terraform_data.changed"));
+        assert!(message.contains("/beta:dev  0 added, 0 removed, 1 changed"));
         assert!(message.contains("gamma:dev: OpenTofu/Terraform plan failed: exit status: 9"));
         assert!(message.contains("check.unmanaged_member"));
         assert!(message.contains("check.lookup_denied"));
+        let apply_command = message
+            .lines()
+            .find(|line| line.starts_with("  cuet "))
+            .unwrap();
+        let args = shell_words::split(apply_command).unwrap();
+        assert_eq!(&args[args.len() - 3..], ["modules", "apply", "/beta:dev"]);
         let invocations = fs::read_to_string(marker).into_diagnostic()?;
         for module in ["alpha", "beta", "gamma", "delta", "epsilon"] {
             assert!(invocations.contains(&format!("{module}:init -input=false")));

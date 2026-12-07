@@ -228,6 +228,8 @@ pub enum ModulesCommand {
     /// that fail or cannot be verified still fail the drift check.
     /// Drift checks may initialize generated working directories, download
     /// providers, refresh remote objects, and lock state.
+    /// The report summarizes proposed changes per target and prints an apply
+    /// command for the changed targets. Use --verbose to list individual actions.
     ///
     /// Failures are collected and reported after all selected environments have
     /// been checked.
