@@ -1,7 +1,7 @@
 use crate::cli::CueCommand;
 use crate::drift;
 use crate::logger::Logger;
-use crate::reconciliation::Reconciliation;
+use crate::reconciliation::{self, Reconciliation};
 use crate::terraform::{self, CommandTimeout};
 use crate::workspace::Workspace;
 use miette::{IntoDiagnostic, Result};
@@ -256,74 +256,130 @@ pub fn run_tf_with_metadata(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn run_tf_check_with_metadata(
-    logger: &Logger,
-    workspace: &Workspace,
-    env: &str,
-    cue_bin: &Path,
-    tf_bin: &Path,
-    metadata: &TerraformMetadata<'_>,
-    timeout: Option<Duration>,
-) -> Result<()> {
-    // Saved plans can contain secrets. Keep them in a private, per-run directory.
-    let plan_dir = tempfile::Builder::new()
-        .permissions(Permissions::from_mode(0o700))
-        .tempdir()
-        .into_diagnostic()?;
-    let plan_path = plan_dir.path().join("plan");
-    let plan_path = plan_path
-        .to_str()
-        .ok_or_else(|| miette::miette!("Temporary plan path is not valid UTF-8"))?;
-    let args = [
-        "plan".to_owned(),
-        "-detailed-exitcode".to_owned(),
-        "-input=false".to_owned(),
-        format!("-out={plan_path}"),
-    ];
-    let result = run_tf_with_metadata_io(
-        logger,
-        workspace,
-        env,
-        cue_bin,
-        tf_bin,
-        metadata,
-        &args,
-        &["-input=false"],
-        timeout,
-        ExecutionIo::Suppress,
-    )?;
-    let status = match result {
-        TerraformRunResult::Command(status) if matches!(status.code(), Some(0 | 2)) => status,
-        TerraformRunResult::Command(status) => {
-            return Err(miette::miette!("OpenTofu/Terraform plan failed: {status}"));
-        }
-        TerraformRunResult::Export(status) => {
-            return Err(miette::miette!(
-                "Terraform configuration export failed: {status}"
-            ));
-        }
-        TerraformRunResult::Init(status) => {
-            return Err(miette::miette!(
-                "OpenTofu/Terraform initialization failed: {status}"
-            ));
-        }
-    };
-    let output_dir = terraform_output_dir(workspace, env);
-    let output = terraform::capture_in(
-        logger,
-        tf_bin,
-        &output_dir,
-        &["show", "-json", plan_path],
-        Some(terraform::read_timeout(timeout)),
-    )?;
-    if !output.status.success() {
-        return Err(miette::miette!(
-            "OpenTofu/Terraform could not inspect the plan: {}",
-            output.status
-        ));
+pub struct TerraformPlanner<'a> {
+    pub logger: &'a Logger,
+    pub cue_bin: &'a Path,
+    pub tf_bin: &'a Path,
+    pub backend_override_value: &'a str,
+    pub timeout: Option<Duration>,
+}
+
+pub struct SavedPlan {
+    directory: tempfile::TempDir,
+    working_directory: PathBuf,
+    pub changes: Vec<drift::PlannedChange>,
+}
+
+impl SavedPlan {
+    fn path(&self) -> PathBuf {
+        self.directory.path().join("plan")
     }
-    drift::check_plan(&output.stdout, status.code() == Some(2))
+}
+
+impl TerraformPlanner<'_> {
+    pub fn plan(&self, workspace: &Workspace, env: &str) -> Result<SavedPlan> {
+        let reconciliation =
+            reconciliation::inspect(self.logger, workspace, self.tf_bin, env, self.timeout)?;
+        let metadata = TerraformMetadata {
+            backend_override_value: self.backend_override_value,
+            reconciliation: reconciliation.as_ref(),
+        };
+        // Saved plans can contain secrets. Keep them in a private, per-run directory.
+        let plan_dir = tempfile::Builder::new()
+            .permissions(Permissions::from_mode(0o700))
+            .tempdir()
+            .into_diagnostic()?;
+        let plan_path = plan_dir.path().join("plan");
+        let plan_path = plan_path
+            .to_str()
+            .ok_or_else(|| miette::miette!("Temporary plan path is not valid UTF-8"))?;
+        let args = [
+            "plan".to_owned(),
+            "-detailed-exitcode".to_owned(),
+            "-input=false".to_owned(),
+            format!("-out={plan_path}"),
+        ];
+        let result = run_tf_with_metadata_io(
+            self.logger,
+            workspace,
+            env,
+            self.cue_bin,
+            self.tf_bin,
+            &metadata,
+            &args,
+            &["-input=false"],
+            self.timeout,
+            ExecutionIo::Suppress,
+        )?;
+        let status = match result {
+            TerraformRunResult::Command(status) if matches!(status.code(), Some(0 | 2)) => status,
+            TerraformRunResult::Command(status) => {
+                return Err(miette::miette!("OpenTofu/Terraform plan failed: {status}"));
+            }
+            TerraformRunResult::Export(status) => {
+                return Err(miette::miette!(
+                    "Terraform configuration export failed: {status}"
+                ));
+            }
+            TerraformRunResult::Init(status) => {
+                return Err(miette::miette!(
+                    "OpenTofu/Terraform initialization failed: {status}"
+                ));
+            }
+        };
+        let output_dir = terraform_output_dir(workspace, env);
+        let output = terraform::capture_in(
+            self.logger,
+            self.tf_bin,
+            &output_dir,
+            &["show", "-json", plan_path],
+            Some(terraform::read_timeout(self.timeout)),
+        )?;
+        if !output.status.success() {
+            return Err(miette::miette!(
+                "OpenTofu/Terraform could not inspect the plan: {}",
+                output.status
+            ));
+        }
+        Ok(SavedPlan {
+            directory: plan_dir,
+            working_directory: output_dir,
+            changes: drift::inspect_plan(&output.stdout, status.code() == Some(2))?,
+        })
+    }
+
+    pub fn show(&self, plan: &SavedPlan) -> Result<()> {
+        let path = plan.path();
+        let mut command = terraform::command(self.tf_bin, &plan.working_directory, ["show"]);
+        command.arg(path);
+        let timeout = Some(CommandTimeout::new(terraform::read_timeout(self.timeout)));
+        let status = terraform::run_with_timeout(self.logger, &mut command, timeout)?;
+        if !status.success() {
+            return Err(miette::miette!("OpenTofu/Terraform show failed: {status}"));
+        }
+        Ok(())
+    }
+
+    pub fn apply(&self, plan: &SavedPlan) -> Result<()> {
+        let path = plan.path();
+        let mut command = terraform::command(
+            self.tf_bin,
+            &plan.working_directory,
+            ["apply", "-input=false"],
+        );
+        command.arg(path);
+        let status = terraform::run_with_timeout(
+            self.logger,
+            &mut command,
+            self.timeout.map(CommandTimeout::new),
+        )?;
+        if !status.success() {
+            return Err(miette::miette!(
+                "OpenTofu/Terraform apply failed: {status}. The target may be partially applied"
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

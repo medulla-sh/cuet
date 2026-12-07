@@ -124,6 +124,16 @@ A module path checks all its populated environments; `:ENV` selects one.
 Paths are relative to the current directory, or to the workspace root when
 prefixed with `/`.
 
+To review and apply changes to explicitly selected environments:
+
+```bash
+cuet modules apply /infra/network:dev apps/service:dev
+```
+
+List prerequisites first. cuet plans every target before applying anything,
+asks for approval before each apply, and re-plans the remaining targets after
+an apply.
+
 ```bash
 cuet tf -t infra/neon:dev plan
 ```

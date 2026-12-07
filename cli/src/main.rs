@@ -11,6 +11,7 @@ mod environment;
 mod execution;
 mod migration;
 mod migration_state;
+mod module_apply;
 mod progress;
 mod reconciliation;
 mod terraform;

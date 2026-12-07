@@ -245,6 +245,18 @@ pub enum ModulesCommand {
         #[arg(short = 'j', long, value_name = "COUNT", requires = "drift")]
         jobs: Option<NonZeroUsize>,
     },
+    /// Review and apply saved plans for explicitly selected environments
+    ///
+    /// List prerequisites first. Plans every target before applying anything,
+    /// then applies in the order given. Asks for approval before each apply
+    /// and re-plans remaining targets after a successful apply. Requires an
+    /// interactive terminal.
+    Apply {
+        /// Exact environments to apply. Paths are relative to the current
+        /// directory, or to the workspace root if prefixed with `/`.
+        #[arg(required = true, value_name = "MODULE:ENV", add = ArgValueCompleter::new(crate::completions::target_candidates))]
+        targets: Vec<Target>,
+    },
 }
 
 #[derive(Subcommand, Debug)]

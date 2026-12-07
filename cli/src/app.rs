@@ -4,11 +4,12 @@ use crate::cli::{
 use crate::completions;
 use crate::environment;
 use crate::execution::{
-    TerraformMetadata, check_cue_export, resolve_tool, run_cue, run_tf_check_with_metadata,
+    TerraformMetadata, TerraformPlanner, check_cue_export, resolve_tool, run_cue,
     run_tf_with_metadata,
 };
 use crate::logger::Logger;
 use crate::migration::MigrationRunner;
+use crate::module_apply;
 use crate::progress::CheckProgress;
 use crate::reconciliation;
 use crate::terraform;
@@ -328,6 +329,35 @@ fn run_modules(
                 *jobs,
             )
         }
+        ModulesCommand::Apply { targets } => {
+            if cli.use_local_backend {
+                return Err(miette::miette!(
+                    "modules apply cannot be used with --use-local-backend"
+                ));
+            }
+            let cue_bin = resolve_tool(
+                cli.cue_path
+                    .as_deref()
+                    .unwrap_or_else(|| std::path::Path::new(DEFAULT_CUE_BIN)),
+            )?;
+            let tf_bin = resolve_tool(
+                cli.tf_path
+                    .as_deref()
+                    .unwrap_or_else(|| std::path::Path::new(DEFAULT_TF_BIN)),
+            )?;
+            module_apply::run(
+                &root,
+                current_dir,
+                targets,
+                &TerraformPlanner {
+                    logger: &Logger::silent(),
+                    cue_bin: &cue_bin,
+                    tf_bin: &tf_bin,
+                    backend_override_value: "null",
+                    timeout: cli.timeout,
+                },
+            )
+        }
     }
 }
 
@@ -358,13 +388,7 @@ fn resolve_check_targets(
 
     let mut selection = BTreeMap::new();
     for target in targets {
-        let workspace = Workspace::resolve(current_dir, Some(root), &target.module)?;
-        if !workspace.is_module() {
-            return Err(miette::miette!(
-                "Target directory '{}' is not a cuet module",
-                workspace.target_dir().display()
-            ));
-        }
+        let workspace = Workspace::resolve_module(current_dir, root, &target.module)?;
         let module = match workspace.module_name() {
             "" => ".".to_owned(),
             name => name.to_owned(),
@@ -495,7 +519,13 @@ fn check_modules(
     if let Some(tf_bin) = tf_bin {
         let worker_count = jobs.map_or(successful_checks.len(), NonZeroUsize::get);
         let worker_count = worker_count.min(successful_checks.len());
-        let quiet_logger = Logger::silent();
+        let planner = TerraformPlanner {
+            logger: &Logger::silent(),
+            cue_bin,
+            tf_bin,
+            backend_override_value,
+            timeout,
+        };
         let next = AtomicUsize::new(0);
         thread::scope(|scope| -> Result<()> {
             let (sender, receiver) = mpsc::channel();
@@ -505,7 +535,7 @@ fn check_modules(
                     let next = &next;
                     let successful_checks = &successful_checks;
                     let checks = &checks;
-                    let quiet_logger = &quiet_logger;
+                    let planner = &planner;
                     scope.spawn(move || {
                         loop {
                             let task_index = next.fetch_add(1, Ordering::Relaxed);
@@ -513,28 +543,7 @@ fn check_modules(
                                 break;
                             };
                             let (_, workspace, environment) = &checks[check_index];
-                            let result = (|| {
-                                let reconciliation = reconciliation::inspect(
-                                    quiet_logger,
-                                    workspace,
-                                    tf_bin,
-                                    environment,
-                                    timeout,
-                                )?;
-                                let metadata = TerraformMetadata {
-                                    backend_override_value,
-                                    reconciliation: reconciliation.as_ref(),
-                                };
-                                run_tf_check_with_metadata(
-                                    quiet_logger,
-                                    workspace,
-                                    environment,
-                                    cue_bin,
-                                    tf_bin,
-                                    &metadata,
-                                    timeout,
-                                )
-                            })();
+                            let result = planner.plan(workspace, environment);
                             if sender.send((check_index, result)).is_err() {
                                 break;
                             }
@@ -552,7 +561,19 @@ fn check_modules(
                 completed += 1;
                 let (module, _, environment) = &checks[index];
                 match result {
-                    Ok(()) => progress.succeed(index),
+                    Ok(plan) if plan.changes.is_empty() => progress.succeed(index),
+                    Ok(plan) => {
+                        let addresses = plan
+                            .changes
+                            .iter()
+                            .map(|change| change.address.as_str())
+                            .collect::<Vec<_>>();
+                        failures.push(format!(
+                            "{module}:{environment}: OpenTofu/Terraform plan reports changes: {}",
+                            addresses.join(", ")
+                        ));
+                        progress.fail(index);
+                    }
                     Err(error) => {
                         failures.push(format!("{module}:{environment}: {error}"));
                         progress.fail(index);

@@ -16,6 +16,17 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    pub fn resolve_module(current_dir: &Path, root: &Path, module: &ModuleTarget) -> Result<Self> {
+        let workspace = Self::resolve(current_dir, Some(root), module)?;
+        if !workspace.target_dir.join(MODULE_MARKER).is_file() {
+            return Err(miette::miette!(
+                "Target directory '{}' is not a cuet module",
+                workspace.target_dir.display()
+            ));
+        }
+        Ok(workspace)
+    }
+
     pub fn resolve(
         current_dir: &Path,
         root_override: Option<&Path>,
@@ -95,10 +106,6 @@ impl Workspace {
 
     pub fn module_package(&self) -> &str {
         &self.module_package
-    }
-
-    pub fn is_module(&self) -> bool {
-        self.target_dir.join(MODULE_MARKER).is_file()
     }
 }
 
