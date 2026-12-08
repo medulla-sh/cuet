@@ -8,6 +8,7 @@ import (
 #GcpServices:
 	"accesscontextmanager.googleapis.com" |
 		"admin.googleapis.com" |
+		"aiplatform.googleapis.com" |
 		"alloydb.googleapis.com" |
 		"apigateway.googleapis.com" |
 		"apikeys.googleapis.com" |
