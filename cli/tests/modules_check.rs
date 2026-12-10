@@ -100,7 +100,7 @@ fn test_modules_check_keeps_result_when_stderr_is_a_terminal() {
         .collect();
 
     assert!(output.status.success());
-    assert!(output.stdout.is_empty());
+    assert_eq!(output.stdout, b"" as &[u8]);
     assert!(
         lines
             .iter()
