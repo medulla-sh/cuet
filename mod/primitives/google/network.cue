@@ -63,9 +63,6 @@ import (
 	logging: bool
 	logging: _ | *true
 
-	includeMetadata: bool
-	includeMetadata: _ | *true
-
 	{
 		direction:          "ingress"
 		sourceRanges:       [...net.IPCIDR]
@@ -208,6 +205,8 @@ import (
 			subnets?: [string]:  string
 			peerings?: [string]: string
 			internalAddresses?: [string]: [string]: string
+			firewallPolicy?:            string
+			firewallPolicyAssociation?: string
 			firewallRules?: [string]: string
 			privateServiceAccess?: [string]: {
 				address?:    string
@@ -353,6 +352,11 @@ import (
 			_|_("firewall rule \(ruleName) references unknown internal address \(address.name)")
 		}
 	}
+	for ruleName, rule in in.firewallRules
+	for otherName, otherRule in in.firewallRules
+	if ruleName < otherName && rule.priority == otherRule.priority {
+		_|_("firewall rules \(ruleName) and \(otherName) share priority \(rule.priority)")
+	}
 
 	refs: {
 		network: "google_compute_network.\(in.name)"
@@ -375,9 +379,13 @@ import (
 				}
 			}
 		}
+		if len(in.firewallRules) > 0 {
+			firewallPolicy:            "google_compute_network_firewall_policy.\(in.name)"
+			firewallPolicyAssociation: "google_compute_network_firewall_policy_association.\(in.name)"
+		}
 		firewallRules: {
 			for name, _ in in.firewallRules {
-				(name): "google_compute_firewall.\(name)"
+				(name): "google_compute_network_firewall_policy_rule.\(name)"
 			}
 		}
 		routers: {
@@ -491,57 +499,59 @@ import (
 			}
 		}
 
+		if len(in.firewallRules) > 0 {
+			resource: google_compute_network_firewall_policy: (in.name): {
+				if in.#import.firewallPolicy != _|_ {
+					#import: in.#import.firewallPolicy
+				}
+				name: "\(in.name)-firewall"
+			}
+
+			resource: google_compute_network_firewall_policy_association: (in.name): {
+				if in.#import.firewallPolicyAssociation != _|_ {
+					#import: in.#import.firewallPolicyAssociation
+				}
+				name:              "\(in.name)-firewall"
+				attachment_target: "${\(refs.network).id}"
+				firewall_policy:   "${\(refs.firewallPolicy).id}"
+			}
+		}
+
 		for name, rule in in.firewallRules {
 			let destinationRanges = [
-				if rule.destinationRanges != _|_ {
-					for cidr in rule.destinationRanges {cidr}
-				},
+				if rule.destinationRanges != _|_ for cidr in rule.destinationRanges {cidr},
 				for address in rule.destinationAddresses {
 					"${\(refs.internalAddresses[address.region][address.name]).address}/32"
 				},
 			]
-			resource: google_compute_firewall: (name): {
+			resource: google_compute_network_firewall_policy_rule: (name): {
 				if rule.#import != _|_ {
 					#import: rule.#import
 				}
-
-				"name":    name
-				network:   "${\(refs.network).id}"
-				direction: strings.ToUpper(rule.direction)
-				priority:  rule.priority
-
-				if rule.sourceRanges != _|_ {
-					source_ranges: rule.sourceRanges
-				}
-				if len(destinationRanges) > 0 {
-					destination_ranges: destinationRanges
+				if rule.#import == _|_ && in.#import.firewallRules[name] != _|_ {
+					#import: in.#import.firewallRules[name]
 				}
 
-				if rule.action == "allow" {
-					allow: [for protocol, config in rule.protocols {
-						"protocol": protocol
+				firewall_policy: "${\(refs.firewallPolicy).name}"
+				rule_name:       name
+				action:          rule.action
+				direction:       strings.ToUpper(rule.direction)
+				priority:        rule.priority
+				enable_logging:  rule.logging
+
+				match: {
+					if rule.sourceRanges != _|_ {
+						src_ip_ranges: rule.sourceRanges
+					}
+					if len(destinationRanges) > 0 {
+						dest_ip_ranges: destinationRanges
+					}
+					layer4_configs: [for protocol, config in rule.protocols {
+						ip_protocol: protocol
 						if config.port != _|_ {
 							ports: ["\(config.port)"]
 						}
 					}]
-				}
-				if rule.action == "deny" {
-					deny: [for protocol, config in rule.protocols {
-						"protocol": protocol
-						if config.port != _|_ {
-							ports: ["\(config.port)"]
-						}
-					}]
-				}
-
-				if rule.logging {
-					log_config: metadata: string
-					if rule.includeMetadata {
-						log_config: metadata: "INCLUDE_ALL_METADATA"
-					}
-					if !rule.includeMetadata {
-						log_config: metadata: "EXCLUDE_ALL_METADATA"
-					}
 				}
 			}
 		}

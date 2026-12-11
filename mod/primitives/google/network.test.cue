@@ -98,17 +98,30 @@ package google
 			address_type: "INTERNAL"
 			subnetwork:   "${google_compute_subnetwork.k8s.id}"
 		}
-		assert: input.out.resource.google_compute_firewall["allow-dev-to-step-ca"] == {
-			name:               "allow-dev-to-step-ca"
-			network:            "${google_compute_network.internal.id}"
-			direction:          "INGRESS"
-			priority:           1000
-			source_ranges:      ["10.100.0.0/22", "10.100.64.0/18"]
-			destination_ranges: ["${google_compute_address.us-west1__step-ca.address}/32"]
-			allow:              [{protocol: "tcp", ports: ["9000"]}]
-			log_config: metadata: "INCLUDE_ALL_METADATA"
+		assert: input.out.resource.google_compute_network_firewall_policy.internal == {
+			name: "internal-firewall"
+		}
+		assert: input.out.resource.google_compute_network_firewall_policy_association.internal == {
+			name:              "internal-firewall"
+			attachment_target: "${google_compute_network.internal.id}"
+			firewall_policy:   "${google_compute_network_firewall_policy.internal.id}"
+		}
+		assert: input.out.resource.google_compute_network_firewall_policy_rule["allow-dev-to-step-ca"] == {
+			firewall_policy: "${google_compute_network_firewall_policy.internal.name}"
+			rule_name:       "allow-dev-to-step-ca"
+			action:          "allow"
+			direction:       "INGRESS"
+			priority:        1000
+			enable_logging:  true
+			match: {
+				src_ip_ranges:  ["10.100.0.0/22", "10.100.64.0/18"]
+				dest_ip_ranges: ["${google_compute_address.us-west1__step-ca.address}/32"]
+				layer4_configs: [{ip_protocol: "tcp", ports: ["9000"]}]
+			}
 		}
 		assert: input.refs.internalAddresses["us-west1"]["step-ca"] == "google_compute_address.us-west1__step-ca"
+		assert: input.refs.firewallPolicy == "google_compute_network_firewall_policy.internal"
+		assert: input.refs.firewallRules["allow-dev-to-step-ca"] == "google_compute_network_firewall_policy_rule.allow-dev-to-step-ca"
 	}
 
 	"unknown-firewall-address-rejected": {
@@ -135,7 +148,7 @@ package google
 				firewallRules: "deny-internal-to-dev": {
 					direction:         "egress"
 					action:            "deny"
-					destinationRanges: ["10.100.0.0/22"]
+					destinationRanges: ["10.100.0.0/22", "10.100.16.0/22", "10.100.64.0/18"]
 					protocols: {
 						all:  {}
 						icmp: {}
@@ -144,11 +157,34 @@ package google
 			}
 		}
 
-		let firewall = input.out.resource.google_compute_firewall["deny-internal-to-dev"]
+		let firewall = input.out.resource.google_compute_network_firewall_policy_rule["deny-internal-to-dev"]
 
+		assert: firewall.action == "deny"
 		assert: firewall.direction == "EGRESS"
-		assert: firewall.destination_ranges == ["10.100.0.0/22"]
-		assert: firewall.deny == [{protocol: "all"}, {protocol: "icmp"}]
+		assert: firewall.match.dest_ip_ranges == ["10.100.0.0/22", "10.100.16.0/22", "10.100.64.0/18"]
+		assert: firewall.match.layer4_configs == [{ip_protocol: "all"}, {ip_protocol: "icmp"}]
+	}
+
+	"duplicate-firewall-priority-rejected": {
+		input: {
+			name: "internal"
+			firewallRules: {
+				"first-rule": {
+					direction:    "ingress"
+					priority:     800
+					sourceRanges: ["10.100.0.0/22"]
+					protocols: all: {}
+				}
+				"second-rule": {
+					direction:    "ingress"
+					priority:     800
+					sourceRanges: ["10.200.0.0/22"]
+					protocols: all: {}
+				}
+			}
+		}
+
+		assert: (#Network & {in: input}) == _|_
 	}
 
 	"unknown-protocol-rejected": {
