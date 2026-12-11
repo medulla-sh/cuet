@@ -148,6 +148,7 @@ package google
 		assert: input.out.resource.google_container_cluster.internal.remove_default_node_pool == true
 		assert: input.out.resource.google_container_cluster.internal.datapath_provider == "ADVANCED_DATAPATH"
 		assert: input.out.resource.google_container_cluster.internal.enable_intranode_visibility == true
+		assert: input.out.resource.google_container_cluster.internal.enable_l4_ilb_subsetting == true
 		assert: input.out.resource.google_container_cluster.internal.default_snat_status.disabled == true
 		assert: input.out.resource.google_container_node_pool["app-connector"].network_config == {
 			enable_private_nodes: true

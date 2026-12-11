@@ -270,6 +270,9 @@ import (
 			}
 
 			if mode == "standard" {
+				l4IlbSubsetting: bool
+				l4IlbSubsetting: _ | *true
+
 				datapath: {
 					provider: #GkeDatapathProvider
 					provider: _ | *"advanced"
@@ -389,6 +392,7 @@ import (
 				remove_default_node_pool:    true
 				datapath_provider:           #GkeDatapathProviderMap[in.networking.datapath.provider]
 				enable_intranode_visibility: in.networking.datapath.intranodeVisibility
+				enable_l4_ilb_subsetting:    in.networking.l4IlbSubsetting
 				default_snat_status: disabled: !in.networking.datapath.defaultSnat
 			}
 
