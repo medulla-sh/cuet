@@ -32,6 +32,30 @@ import (
 
 		description?: string
 
+		cleanupPolicies: [...{
+			id: string & !=""
+			({
+				action:              "DELETE" | "KEEP"
+				mostRecentVersions?: _|_
+				condition: {
+					tagState?:            "TAGGED" | "UNTAGGED" | "ANY"
+					tagPrefixes?:         [...string]
+					versionNamePrefixes?: [...string]
+					packageNamePrefixes?: [...string]
+					olderThan?:           string
+					newerThan?:           string
+				}
+			} | {
+				action:     "KEEP"
+				condition?: _|_
+				mostRecentVersions: {
+					packageNamePrefixes?: [...string]
+					keepCount:            int & >0
+				}
+			})
+		}]
+		cleanupPolicies: _ | *[]
+
 		iam: [string]: {
 			#import?: string
 
@@ -66,6 +90,33 @@ import (
 
 			if in.description != _|_ {
 				description: in.description
+			}
+
+			if len(in.cleanupPolicies) > 0 {
+				cleanup_policies: [for policy in in.cleanupPolicies {
+					id:     policy.id
+					action: policy.action
+					if policy.condition != _|_ {
+						let c = policy.condition
+						condition: {
+							if c.tagState != _|_ {tag_state: c.tagState}
+							if c.tagPrefixes != _|_ {tag_prefixes: c.tagPrefixes}
+							if c.versionNamePrefixes != _|_ {version_name_prefixes: c.versionNamePrefixes}
+							if c.packageNamePrefixes != _|_ {package_name_prefixes: c.packageNamePrefixes}
+							if c.olderThan != _|_ {older_than: c.olderThan}
+							if c.newerThan != _|_ {newer_than: c.newerThan}
+						}
+					}
+					if policy.mostRecentVersions != _|_ {
+						let recent = policy.mostRecentVersions
+						most_recent_versions: {
+							keep_count: recent.keepCount
+							if recent.packageNamePrefixes != _|_ {
+								package_name_prefixes: recent.packageNamePrefixes
+							}
+						}
+					}
+				}]
 			}
 
 			if in.dockerConfig != _|_ {
