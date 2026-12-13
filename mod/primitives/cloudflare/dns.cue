@@ -69,6 +69,7 @@ import (
 			zone?:           string
 			customFirewall?: string
 			minTlsVersion?:  string
+			alwaysUseHttps?: string
 		}
 
 		name: string
@@ -82,6 +83,8 @@ import (
 
 		minTlsVersion: "1.0" | "1.1" | "1.2" | "1.3"
 		minTlsVersion: _ | *"1.2"
+
+		alwaysUseHttps?: "on" | "off"
 
 		customFirewallRules: [...#ZoneCustomFirewallRule]
 
@@ -110,6 +113,9 @@ import (
 	refs: {
 		zone:          "cloudflare_zone.\(in.name)"
 		minTlsVersion: "cloudflare_zone_setting.\(in.name)-min-tls-version"
+		if in.alwaysUseHttps != _|_ {
+			alwaysUseHttps: "cloudflare_zone_setting.\(in.name)-always-use-https"
+		}
 		if len(in.customFirewallRules) > 0 {
 			customFirewall: firewall.ref
 		}
@@ -138,6 +144,17 @@ import (
 			zone_id:    "${\(refs.zone).id}"
 			setting_id: "min_tls_version"
 			value:      in.minTlsVersion
+		}
+
+		if in.alwaysUseHttps != _|_ {
+			resource: cloudflare_zone_setting: "\(in.name)-always-use-https": {
+				if in.#imports.alwaysUseHttps != _|_ {
+					#import: in.#imports.alwaysUseHttps
+				}
+				zone_id:    "${\(refs.zone).id}"
+				setting_id: "always_use_https"
+				value:      in.alwaysUseHttps
+			}
 		}
 	}
 }

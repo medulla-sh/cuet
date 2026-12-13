@@ -47,7 +47,28 @@ package cloudflare
 
 		assert: input.out.resource.cloudflare_ruleset == _|_
 		assert: input.refs.customFirewall == _|_
+		assert: input.refs.alwaysUseHttps == _|_
+		assert: input.out.resource.cloudflare_zone_setting["oakmont-health-always-use-https"] == _|_
 		assert: input.out.resource.cloudflare_zone_setting["oakmont-health-min-tls-version"].value == "1.2"
+	}
+
+	"https-redirect-and-import": {
+		input: #Zone & {
+			in: {
+				name:           "example-com"
+				zone:           "example.com"
+				accountId:      "account-id"
+				alwaysUseHttps: "on"
+				#imports: alwaysUseHttps: "zone-id/always_use_https"
+			}
+		}
+
+		let setting = input.out.resource.cloudflare_zone_setting["example-com-always-use-https"]
+		assert: setting.zone_id == "${cloudflare_zone.example-com.id}"
+		assert: setting.setting_id == "always_use_https"
+		assert: setting.value == "on"
+		assert: setting.#import == "zone-id/always_use_https"
+		assert: input.refs.alwaysUseHttps == "cloudflare_zone_setting.example-com-always-use-https"
 	}
 
 	"tls-version-override-and-import": {
