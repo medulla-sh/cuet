@@ -40,6 +40,88 @@ package google
 		}
 	}
 
+	"extend-private-service-access": {
+		let original = #Network & {
+			in: {
+				name: "prod"
+				privateServiceAccess: services: cidr: "10.252.0.0/24"
+			}
+		}
+		let extended = #Network & {
+			in: {
+				name: "prod"
+				#import: privateServiceAccess: services: addresses: extra: "projects/example/global/addresses/extra"
+				privateServiceAccess: services: ranges: {
+					services: "10.252.0.0/24"
+					extra:    "10.252.1.0/24"
+				}
+			}
+		}
+		let resources = extended.out.resource
+		assert: original.out.resource.google_compute_global_address.services == resources.google_compute_global_address.services
+		assert: original.refs.privateServiceAccess.services.connection == extended.refs.privateServiceAccess.services.connection
+		assert: original.refs.privateServiceAccess.services.address == extended.refs.privateServiceAccess.services.addresses.services
+		assert: resources.google_compute_global_address.extra.#import == "projects/example/global/addresses/extra"
+		assert: resources.google_compute_global_address.extra.address == "10.252.1.0"
+		assert: len(resources.google_service_networking_connection) == 1
+		assert: resources.google_service_networking_connection.services.reserved_peering_ranges == [
+			"${google_compute_global_address.extra.name}",
+			"${google_compute_global_address.services.name}",
+		]
+	}
+
+	"private-service-access-imports": {
+		let single = {cidr: "10.0.0.0/24"}
+		let named = {ranges: services: "10.0.0.0/24"}
+		for invalid in [
+			{config: named, imports: {address: "primary", addresses: services: "secondary"}},
+			{config: named, imports: address: "primary"},
+			{config: single, imports: addresses: services: "primary"},
+			{config: named, imports: addresses: missing: "secondary"},
+		] {
+			assert: (#Network & {
+				in: {
+					name: "prod"
+					privateServiceAccess: services: invalid.config
+					#import: privateServiceAccess: services: invalid.imports
+				}
+			}) == _|_
+		}
+		assert: (#Network & {
+			in: {
+				name: "prod"
+				#import: privateServiceAccess: missing: address: "primary"
+			}
+		}) == _|_
+		for config in [single, named] {
+			let network = #Network & {
+				in: {
+					name: "prod"
+					privateServiceAccess: services: config
+					#import: privateServiceAccess: services: connection: "existing"
+				}
+			}
+			assert: network.out.resource.google_service_networking_connection.services.#import == "existing"
+		}
+	}
+
+	"reject-invalid-private-service-ranges": {
+		for config in [
+			{ranges: {}},
+			{cidr: "10.0.0.0/24", ranges: {extra: "10.1.0.0/24"}},
+			{ranges: {first: "10.0.1.0/24", second: "10.0.0.0/16"}},
+		] {
+			assert: (#Network & {in: {name: "prod", privateServiceAccess: services: config}}) == _|_
+		}
+		assert: (#Network & {
+			in: {
+				name: "prod"
+				privateServiceAccess: services: ranges: {first: "10.0.0.0/24", second: "10.1.0.0/24"}
+				subnets: k8s: {region: "us-central1", primaryRange: "nodes", cidrs: nodes: "10.1.0.0/22"}
+			}
+		}) == _|_
+	}
+
 	"non-overlapping-ranges": {
 		input: #Network & {
 			in: {

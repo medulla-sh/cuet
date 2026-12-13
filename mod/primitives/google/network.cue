@@ -209,7 +209,7 @@ import (
 			firewallPolicyAssociation?: string
 			firewallRules?: [string]: string
 			privateServiceAccess?: [string]: {
-				address?:    string
+				({address: string} | {addresses: [#RFC1035Name]: string} | *{})
 				connection?: string
 			}
 		}
@@ -225,7 +225,7 @@ import (
 		mtu?: int & >0
 
 		privateServiceAccess: [#RFC1035Name]: {
-			cidr:    net.IPCIDR
+			({cidr: net.IPCIDR} | {ranges: [#RFC1035Name]: net.IPCIDR})
 			service: string
 			service: _ | *"servicenetworking.googleapis.com"
 		}
@@ -324,12 +324,56 @@ import (
 			parsed: net.ParseCIDR(cidr)
 		},
 	]
+
+	// The original shorthand uses the connection name as the address identity.
+	let rangesByConnection = {
+		for name, config in in.privateServiceAccess {
+			(name): {
+				if config.cidr != _|_ {(name): config.cidr}
+				if config.ranges != _|_ {config.ranges}
+			}
+		}
+	}
+	for name, ranges in rangesByConnection if len(ranges) == 0 {
+		_|_("private service access connection \(name) requires at least one range")
+	}
+	if in.#import.privateServiceAccess != _|_ {
+		for name, imports in in.#import.privateServiceAccess {
+			let config = in.privateServiceAccess[name]
+			if config == _|_ {
+				_|_("unknown private service access connection \(name)")
+			}
+			if imports.address != _|_ && config.cidr == _|_ {
+				_|_("private service access \(name): address import requires cidr")
+			}
+			if imports.addresses != _|_ {
+				if config.ranges == _|_ {
+					_|_("private service access \(name): addresses import requires ranges")
+				}
+				for key, _ in imports.addresses if config.ranges[key] == _|_ {
+					_|_("private service access \(name): unknown imported range \(key)")
+				}
+			}
+		}
+	}
 	let privateServiceAccessCidrs = [
-		for _, config in in.privateServiceAccess {
-			value:  config.cidr
-			parsed: net.ParseCIDR(config.cidr)
+		for connection, ranges in rangesByConnection
+		for addressName, cidr in ranges {
+			owner:  connection
+			name:   addressName
+			value:  cidr
+			parsed: net.ParseCIDR(cidr)
 		},
 	]
+	for i, a in privateServiceAccessCidrs
+	for j, b in privateServiceAccessCidrs if i < j {
+		if a.name == b.name {
+			_|_("private service access address \(a.name) belongs to multiple connections")
+		}
+		if net.InCIDR(a.parsed.prefix_addr, b.value) || net.InCIDR(b.parsed.prefix_addr, a.value) {
+			_|_("private service access ranges \(a.name) and \(b.name) overlap")
+		}
+	}
 	for privateCidr in privateServiceAccessCidrs
 	for subnetCidr in subnetCidrs {
 		if net.InCIDR(privateCidr.parsed.prefix_addr, subnetCidr.value) ||
@@ -399,9 +443,18 @@ import (
 			}
 		}
 		privateServiceAccess: {
-			for name, _ in in.privateServiceAccess {
+			for name, config in in.privateServiceAccess {
 				(name): {
-					address:    "google_compute_global_address.\(name)"
+					if config.cidr != _|_ {
+						address: "google_compute_global_address.\(name)"
+					}
+					if config.ranges != _|_ {
+						addresses: {
+							for addressName, _ in config.ranges {
+								(addressName): "google_compute_global_address.\(addressName)"
+							}
+						}
+					}
 					connection: "google_service_networking_connection.\(name)"
 				}
 			}
@@ -556,21 +609,26 @@ import (
 			}
 		}
 
-		for name, config in in.privateServiceAccess {
-			let cidr = net.ParseCIDR(config.cidr)
-			resource: google_compute_global_address: (name): {
-				if in.#import.privateServiceAccess[name].address != _|_ {
-					#import: in.#import.privateServiceAccess[name].address
+		for allocation in privateServiceAccessCidrs {
+			resource: google_compute_global_address: (allocation.name): {
+				if allocation.name == allocation.owner && in.#import.privateServiceAccess[allocation.owner].address != _|_ {
+					#import: in.#import.privateServiceAccess[allocation.owner].address
+				}
+				if in.#import.privateServiceAccess[allocation.owner].addresses[allocation.name] != _|_ {
+					#import: in.#import.privateServiceAccess[allocation.owner].addresses[allocation.name]
 				}
 
-				"name":        name
+				name:          allocation.name
 				purpose:       "VPC_PEERING"
 				address_type:  "INTERNAL"
-				address:       cidr.prefix_addr
-				prefix_length: cidr.prefix_len
+				address:       allocation.parsed.prefix_addr
+				prefix_length: allocation.parsed.prefix_len
 				network:       "${\(refs.network).id}"
 			}
 
+		}
+		for name, config in in.privateServiceAccess {
+			let names = list.SortStrings([for key, _ in rangesByConnection[name] {key}])
 			resource: google_service_networking_connection: (name): {
 				if in.#import.privateServiceAccess[name].connection != _|_ {
 					#import: in.#import.privateServiceAccess[name].connection
@@ -578,7 +636,7 @@ import (
 
 				network:                 "${\(refs.network).id}"
 				service:                 config.service
-				reserved_peering_ranges: ["${\(refs.privateServiceAccess[name].address).name}"]
+				reserved_peering_ranges: [for key in names {"${google_compute_global_address.\(key).name}"}]
 			}
 		}
 
