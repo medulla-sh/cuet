@@ -42,8 +42,9 @@ package terraform
 			second.out
 		}
 
-		assert: first.ref == #"${data.terraform_remote_state.infra-backend-dev.outputs["bucket_name"]}"#
-		assert: second.ref == #"${data.terraform_remote_state.infra-github-global.outputs["organization_id"]}"#
+		assert: first.ref == #"data.terraform_remote_state.infra-backend-dev.outputs["bucket_name"]"#
+		assert: first.val == #"${data.terraform_remote_state.infra-backend-dev.outputs["bucket_name"]}"#
+		assert: second.ref == #"data.terraform_remote_state.infra-github-global.outputs["organization_id"]"#
 		assert: merged.data.terraform_remote_state["infra-backend-dev"].config == {
 			bucket: "oakmont-tf-dev"
 			prefix: "infra/backend"

@@ -33,8 +33,7 @@ import (
 	}
 }
 
-// #RemoteVar reads a single output key from a remote state reference and
-// exposes it as a Terraform interpolation string in `ref`.
+// Use ref inside Terraform expressions and val for direct assignments or templates.
 #RemoteVar: {
 	in: {
 		module?: string
@@ -45,7 +44,8 @@ import (
 	let sourceEnv = *in.env | out.#envName
 	let sourceModule = *in.module | out.#module
 	let remoteStateName = "\(strings.Replace(sourceModule, "/", "-", -1))-\(sourceEnv)"
-	ref: #"${data.terraform_remote_state.\#(remoteStateName).outputs["\#(in.key)"]}"#
+	ref: #"data.terraform_remote_state.\#(remoteStateName).outputs["\#(in.key)"]"#
+	val: "${\(ref)}"
 	out: this=T.#TerraformInput & {
 		let backendConfig = this.#backendConfigs[sourceEnv]
 		let backendName = [for k, _ in backendConfig {k}][0]
