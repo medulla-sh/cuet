@@ -79,6 +79,8 @@ import (
 		projectId:   _ | *name
 
 		billingAccount?: string
+		tags:            _#Tags
+		tagValues:       _#TagValues
 		{orgId: string} | {folderId: string} | *{}
 
 		deletionPolicy: #DeletionPolicy
@@ -103,6 +105,14 @@ import (
 		}
 	}
 	out: T.#TerraformInput & {
+		(_#TagBindings & {
+			"in": {
+				target:    "project-\(in.name)"
+				parent:    "projects/${\(refs.project).number}"
+				tags:      in.tags
+				tagValues: in.tagValues
+			}
+		}).out
 		resource: google_project: (in.name): {
 			if in.#import != _|_ {
 				#import: in.#import

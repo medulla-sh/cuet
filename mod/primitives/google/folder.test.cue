@@ -79,16 +79,22 @@ let hierarchy = #Folders & {
 	in: {
 		parent: "folders/123"
 		tree: {
-			runtime: dev:  _
-			platform: dev: {}
+			runtime: children: dev: tags: environment: "dev"
+			platform: children: dev: {}
 			"runtime--dev": _
-			"Shared Services": tooling: dev: _
+			"Shared Services": children: tooling: children: dev: _
 		}
+		tagValues: environment: dev: "tagValues/123"
 	}
 }
 let hierarchyResources = hierarchy.out.resource.google_folder
 
 folderHierarchyResult: [
+	len(hierarchy.out.resource.google_tags_tag_binding) & 1,
+	for _, binding in hierarchy.out.resource.google_tags_tag_binding {
+		(binding.parent == "//cloudresourcemanager.googleapis.com/${\(hierarchy.refs["runtime/dev"]).name}" &&
+			binding.tag_value == hierarchy.in.tagValues.environment.dev) & true
+	},
 	len(hierarchy.refs) & 8,
 	len(hierarchyResources) & 8,
 	(hierarchy.refs["runtime/dev"] != hierarchy.refs["platform/dev"]) & true,

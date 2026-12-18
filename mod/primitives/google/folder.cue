@@ -15,7 +15,9 @@ import (
 		displayName: string
 		displayName: _ | *name
 		// Accept resource names and Terraform expressions for nested folders.
-		parent: string & !=""
+		parent:    string & !=""
+		tags:      _#Tags
+		tagValues: _#TagValues
 
 		deletionProtection: bool
 		deletionProtection: _ | *true
@@ -23,6 +25,14 @@ import (
 
 	ref: "google_folder.\(in.name)"
 	out: T.#TerraformInput & {
+		(_#TagBindings & {
+			"in": {
+				target:    "folder-\(in.name)"
+				parent:    "${\(ref).name}"
+				tags:      in.tags
+				tagValues: in.tagValues
+			}
+		}).out
 		resource: google_folder: (in.name): {
 			if in.#import != _|_ {
 				#import: in.#import
@@ -37,18 +47,20 @@ import (
 	}
 }
 
-// #Folders creates a hierarchy below an organization or folder. Use _ or {}
-// for a leaf. Refs are keyed by slash-separated paths relative to the parent.
+// Nest folders under children and set tags on each node. Use _ or {} for
+// an untagged leaf. Refs use slash-separated paths relative to the parent.
 #Folders: {
 	in: {
-		parent: string & !=""
-		tree:   _#FolderTree
+		parent:    string & !=""
+		tree:      _#FolderTree
+		tagValues: _#TagValues
 	}
 
 	let rendered = _#RenderFolders & {
 		"in": {
 			parent:      in.parent
 			tree:        in.tree
+			tagValues:   in.tagValues
 			pathPrefix:  ""
 			labelPrefix: "folder-"
 		}
@@ -58,13 +70,17 @@ import (
 }
 
 _#FolderTree: {
-	[string & !="" & !~"/"]: _#FolderTree
+	[string & !="" & !~"/"]: {
+		tags:     _#Tags
+		children: _#FolderTree
+	}
 }
 
 _#RenderFolders: {
 	in: {
 		parent:      string
 		tree:        _#FolderTree
+		tagValues:   _#TagValues
 		pathPrefix:  string
 		labelPrefix: string
 	}
@@ -84,6 +100,8 @@ _#RenderFolders: {
 					name:        label
 					displayName: display
 					parent:      in.parent
+					tags:        subtree.tags
+					tagValues:   in.tagValues
 				}
 			}
 			(display): {
@@ -92,7 +110,8 @@ _#RenderFolders: {
 				let children = _#RenderFolders & {
 					"in": {
 						parent:      "${\(folder.ref).name}"
-						tree:        subtree
+						tree:        subtree.children
+						tagValues:   in.tagValues
 						pathPrefix:  "\(path)/"
 						labelPrefix: "\(label)--"
 					}
