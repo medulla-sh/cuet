@@ -58,7 +58,8 @@ import (
 
 		name: string
 
-		policy: #PolicyFile
+		// A Terraform expression must resolve to an already encoded policy.
+		policy: #PolicyFile | =~#"(?s)^\$\{.+\}$"#
 
 		overwriteExistingContent: bool
 		overwriteExistingContent: _ | *false
@@ -75,7 +76,12 @@ import (
 				#import: in.#import
 			}
 
-			acl: json.Marshal(in.policy)
+			if (in.policy & string) != _|_ {
+				acl: in.policy
+			}
+			if (in.policy & string) == _|_ {
+				acl: json.Marshal(in.policy)
+			}
 
 			if in.overwriteExistingContent {
 				overwrite_existing_content: in.overwriteExistingContent
@@ -90,11 +96,14 @@ import (
 
 #Service: {
 	in: {
-		#import?: string
+		#import?:  string
+		#forEach?: T.#ForEach
 
-		name:  string
-		ports: [string, ...string]
-		tags:  [...string]
+		name:     string
+		hostname: string
+		hostname: _ | *name
+		ports:    [string, ...string]
+		tags:     [...string]
 
 		description: string
 		description: _ | *""
@@ -104,11 +113,14 @@ import (
 
 	out: T.#TerraformInput & {
 		resource: tailscale_service: (in.name): {
+			if in.#forEach != _|_ {
+				#forEach: in.#forEach
+			}
 			if in.#import != _|_ {
 				#import: in.#import
 			}
 
-			name:  "svc:\(in.name)"
+			name:  "svc:\(in.hostname)"
 			ports: in.ports
 
 			if len(in.tags) > 0 {
