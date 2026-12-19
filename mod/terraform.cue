@@ -39,6 +39,10 @@ package cuet
 	assert: [_, ...]
 }
 
+// Prefer CUE comprehensions. Reserve #forEach for collections whose keys
+// become known only during Terraform planning.
+#ForEach: =~#"(?s)^\$\{.+\}$"#
+
 #TerraformInput: {
 	#module: string
 	#backendConfigs: [string]: [string]: {...}
@@ -55,6 +59,11 @@ package cuet
 	resource?: [string]: [string]: {
 		#history?:   [...#TerraformResourceHistoryEntry]
 		#dependsOn?: [...string]
+		#forEach?:   #ForEach
+		if #forEach != _|_ {
+			// Scalar imports address a single instance without a key.
+			#import?: _|_
+		}
 		...
 	}
 

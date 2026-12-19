@@ -315,6 +315,9 @@ _#RenderProviderBlocks: {
 				strings.SplitN(sourceName, "_", 2)[0],
 			][0]
 			(sourceName): (blockName): {
+				if block.#forEach != _|_ {
+					for_each: block.#forEach
+				}
 				if block.#dependsOn == _|_ {
 					block
 				}

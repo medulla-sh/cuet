@@ -79,6 +79,20 @@ Scoped data sources run at the end of plan/apply, after managed changes. Failed
 assertions and scoped lookup failures produce warnings rather than blocking
 operations. Do not treat them as security enforcement or as successful audits.
 
+## Resource collections
+
+Use a CUE comprehension whenever CUE knows the instance keys. Individual
+attributes can still contain Terraform expressions, even when their values
+will only be known during apply.
+
+In the rare case where Terraform discovers the keys during planning, use
+`#forEach` on a supporting primitive. The primitive forwards the expression
+to the resource it repeats. The framework renders it as Terraform `for_each`.
+For example, `#forEach: "${local.services_by_name}"` creates an instance
+per map key. Use `${each.key}` and `${each.value}` in that resource's
+attributes. Terraform must know all map keys or set members before apply.
+The scalar `#import` control cannot address keyed instances.
+
 ## Explicit resource dependencies
 
 Use `#dependsOn` when a prerequisite is not captured by an attribute reference,
