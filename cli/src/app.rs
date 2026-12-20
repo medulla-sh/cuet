@@ -607,11 +607,11 @@ fn check_modules(
                 match result {
                     Ok(changes) if changes.is_empty() => progress.succeed(index),
                     Ok(changes) => {
+                        progress.changed(index, &changes);
                         let module = if *module == "." { "" } else { module };
                         report
                             .changed
                             .insert(format!("/{module}:{environment}"), changes);
-                        progress.fail(index);
                     }
                     Err(error) => {
                         failures.push(format!("{module}:{environment}: {error}"));
@@ -634,7 +634,7 @@ fn check_modules(
         })?;
     }
 
-    progress.print_results(report.is_none());
+    progress.print_results();
 
     failures.sort();
     if let Some(mut report) = report {

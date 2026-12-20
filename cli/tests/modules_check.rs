@@ -110,6 +110,55 @@ fn test_modules_check_keeps_result_when_stderr_is_a_terminal() {
 }
 
 #[test]
+fn test_drift_progress_distinguishes_changes_from_failures() {
+    let (temp, root) = workspace(3);
+    let cue = temp.path().join("cue");
+    write_cue(&cue);
+    let tofu = temp.path().join("tofu");
+    write_executable(
+        &tofu,
+        r#"#!/usr/bin/env bash
+# One clean plan, one replacement, and one planning failure.
+set -euo pipefail
+case "$1:$PWD" in
+    plan:*/module-1/*) exit 2 ;;
+    plan:*/module-2/*) exit 1 ;;
+    show:*/module-1/*)
+        echo '{"format_version":"1.2","resource_changes":[{"address":"example.a","mode":"managed","change":{"actions":["delete","create"]}}]}' ;;
+    show:*) echo '{"format_version":"1.2"}' ;;
+esac
+"#,
+    );
+
+    let output = Command::new(env!("CARGO_BIN_EXE_cuet"))
+        .arg("--workspace")
+        .arg(root)
+        .arg("--cue-path")
+        .arg(cue)
+        .arg("--tf-path")
+        .arg(tofu)
+        .args(["modules", "check", "--drift"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let rows: Vec<_> = stderr
+        .lines()
+        .filter(|line| line.contains(" Checking "))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "PASS Checking module-0:dev",
+            "CHANGED Checking module-1:dev (+1 -1 ~0)",
+            "FAIL Checking module-2:dev",
+        ],
+        "{stderr}"
+    );
+}
+
+#[test]
 fn test_modules_check_drift_runs_all_plans_concurrently_and_suppresses_output() {
     let (temp, root) = workspace(3);
     let cue = temp.path().join("cue");

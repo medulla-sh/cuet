@@ -130,7 +130,7 @@ impl fmt::Display for DriftReport {
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-struct ChangeCounts {
+pub(crate) struct ChangeCounts {
     added: usize,
     removed: usize,
     changed: usize,
@@ -143,7 +143,7 @@ struct ChangeCounts {
 }
 
 impl ChangeCounts {
-    fn from_plan(changes: &[PlannedChange]) -> Self {
+    pub(crate) fn from_plan(changes: &[PlannedChange]) -> Self {
         let mut counts = Self::default();
         for change in changes {
             if change.output {
@@ -170,11 +170,15 @@ impl ChangeCounts {
 
 impl fmt::Display for ChangeCounts {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{} added, {} removed, {} changed",
-            self.added, self.removed, self.changed
-        )?;
+        if f.alternate() {
+            write!(f, "+{} -{} ~{}", self.added, self.removed, self.changed)?;
+        } else {
+            write!(
+                f,
+                "{} added, {} removed, {} changed",
+                self.added, self.removed, self.changed
+            )?;
+        }
         for (count, label) in [
             (self.imports, "imported"),
             (self.moves, "moved"),
