@@ -243,8 +243,9 @@ pub enum ModulesCommand {
         #[arg(long)]
         drift: bool,
 
-        /// Maximum number of plans to run concurrently. Defaults to all plans.
-        #[arg(short = 'j', long, value_name = "COUNT", requires = "drift")]
+        /// Maximum concurrent discovery and target checks, including plans.
+        /// Defaults to the available CPU parallelism.
+        #[arg(short = 'j', long, value_name = "COUNT")]
         jobs: Option<NonZeroUsize>,
     },
     /// Review and apply saved plans for explicitly selected environments
@@ -488,10 +489,8 @@ mod tests {
     }
 
     #[test]
-    fn test_cli_rejects_modules_check_jobs_without_drift() {
-        let error = Cli::try_parse_from(["cuet", "modules", "check", "--jobs", "2"]).unwrap_err();
-
-        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
+    fn test_cli_rejects_zero_check_workers() {
+        assert!(Cli::try_parse_from(["cuet", "modules", "check", "--jobs", "0"]).is_err());
     }
 
     #[test]

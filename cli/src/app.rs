@@ -2,7 +2,7 @@ use crate::cli::{
     Cli, Commands, CueCommand, MigrationCommand, ModuleTarget, ModulesCommand, Target,
 };
 use crate::completions;
-use crate::drift::DriftReport;
+use crate::drift::{ChangeCounts, DriftReport, PlannedChange};
 use crate::environment;
 use crate::execution::{
     TerraformMetadata, TerraformPlanner, check_cue_export, resolve_tool, run_cue,
@@ -11,17 +11,16 @@ use crate::execution::{
 use crate::logger::Logger;
 use crate::migration::MigrationRunner;
 use crate::module_apply;
-use crate::progress::CheckProgress;
+use crate::progress::{CheckProgress, Status};
 use crate::reconciliation;
 use crate::terraform;
 use crate::workspace::{Workspace, discover_modules, resolve_root};
 use clap::CommandFactory;
 use miette::{IntoDiagnostic, Result};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
 use std::process::ExitStatus;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 
@@ -335,6 +334,7 @@ fn run_modules(
                 cli.timeout,
                 *jobs,
                 report,
+                cli.verbose,
             )
         }
         ModulesCommand::Apply { targets } => {
@@ -440,7 +440,51 @@ fn resolve_check_targets(
     Ok(selection.into_iter().collect())
 }
 
-#[allow(clippy::too_many_lines)]
+struct Task<'a> {
+    module: &'a str,
+    check: &'a ModuleCheck,
+    env: Option<String>,
+}
+
+enum Outcome {
+    Discovered(BTreeSet<String>),
+    Checked(Vec<PlannedChange>),
+}
+
+enum Event<'a> {
+    Phase(usize, &'static str),
+    Finished(usize, Task<'a>, Result<Outcome>),
+}
+
+struct Checker<'a> {
+    cue_bin: &'a std::path::Path,
+    backend_override_value: &'a str,
+    planner: Option<TerraformPlanner<'a>>,
+}
+
+impl Checker<'_> {
+    fn run(&self, task: &Task<'_>, phase: impl Fn(&'static str)) -> Result<Outcome> {
+        let workspace = &task.check.workspace;
+        let Some(env) = &task.env else {
+            return environment::populated(self.cue_bin, workspace, self.backend_override_value)
+                .map(Outcome::Discovered);
+        };
+        if let Some(planner) = &self.planner {
+            // Planning already exports the configuration with reconciliation metadata.
+            let plan = planner.plan_with_progress(workspace, env, phase)?;
+            return Ok(Outcome::Checked(plan.changes));
+        }
+        let output = check_cue_export(workspace, env, self.cue_bin, self.backend_override_value)?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let detail = stderr.trim().replace('\n', "\n  ");
+            return Err(miette::miette!("{}\n  {detail}", output.status));
+        }
+        Ok(Outcome::Checked(Vec::new()))
+    }
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn check_modules(
     selection: &[(String, ModuleCheck)],
     cue_bin: &std::path::Path,
@@ -449,192 +493,124 @@ fn check_modules(
     timeout: Option<std::time::Duration>,
     jobs: Option<NonZeroUsize>,
     mut report: Option<DriftReport>,
+    verbose: bool,
 ) -> Result<()> {
     let mut failures = Vec::new();
-    let workers = thread::available_parallelism().map_or(1, usize::from);
-    let mut checks = Vec::new();
-    let mut successful_checks = Vec::new();
-
-    for chunk in selection.chunks(workers) {
-        let results = thread::scope(|scope| {
-            let handles: Vec<_> = chunk
-                .iter()
-                .map(|(_, check)| {
-                    scope.spawn(|| {
-                        environment::populated(cue_bin, &check.workspace, backend_override_value)
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|handle| {
-                    handle
-                        .join()
-                        .map_err(|_| miette::miette!("Environment discovery worker panicked"))
-                })
-                .collect::<Result<Vec<_>>>()
-        })?;
-
-        for ((module, check), result) in chunk.iter().zip(results) {
-            match result {
-                Ok(environments) => {
-                    failures.extend(check.environments.difference(&environments).map(
-                        |environment| {
-                            format!("{module}:{environment}: Environment is not populated")
-                        },
-                    ));
-                    checks.extend(
-                        environments
-                            .into_iter()
-                            .filter(|env| {
-                                check.all_environments || check.environments.contains(env)
-                            })
-                            .map(|env| (module.as_str(), &check.workspace, env)),
-                    );
-                }
-                Err(error) => failures.push(format!("{module}: {error}")),
-            }
-        }
-    }
-
-    let mut progress = CheckProgress::new(
-        checks
-            .iter()
-            .map(|(module, _, environment)| format!("{module}:{environment}")),
-    );
-    for (chunk_index, chunk) in checks.chunks(workers).enumerate() {
-        let results = thread::scope(|scope| {
-            let handles: Vec<_> = chunk
-                .iter()
-                .map(|(_, workspace, environment)| {
-                    scope.spawn(|| {
-                        check_cue_export(workspace, environment, cue_bin, backend_override_value)
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|handle| {
-                    handle
-                        .join()
-                        .map_err(|_| miette::miette!("CUE check worker panicked"))
-                })
-                .collect::<Result<Vec<_>>>()
-        })?;
-
-        for (index, ((module, _, environment), result)) in chunk.iter().zip(results).enumerate() {
-            match result {
-                Ok(output) if output.status.success() => {
-                    let check_index = chunk_index * workers + index;
-                    successful_checks.push(check_index);
-                    if tf_bin.is_none() {
-                        progress.succeed(check_index);
-                    }
-                }
-                Ok(output) => {
-                    if report.is_some() {
-                        failures.push(format!(
-                            "{module}:{environment}: Terraform configuration export failed: {}",
-                            output.status
-                        ));
-                        progress.fail(chunk_index * workers + index);
-                        continue;
-                    }
-                    let stderr = String::from_utf8_lossy(&output.stderr);
-                    let stderr = stderr.trim();
-                    let detail = if stderr.is_empty() {
-                        String::new()
+    let limit = jobs
+        .or_else(|| thread::available_parallelism().ok())
+        .map_or(1, NonZeroUsize::get);
+    let mut queue: VecDeque<_> = selection
+        .iter()
+        .map(|(module, check)| Task {
+            module,
+            check,
+            env: None,
+        })
+        .collect();
+    let mut progress = CheckProgress::new();
+    let logger = Logger::silent();
+    let planner = tf_bin.map(|tf_bin| TerraformPlanner {
+        logger: &logger,
+        cue_bin,
+        tf_bin,
+        backend_override_value,
+        timeout,
+    });
+    let checker = &Checker {
+        cue_bin,
+        backend_override_value,
+        planner,
+    };
+    thread::scope(|scope| -> Result<()> {
+        let (sender, receiver) = mpsc::channel();
+        let mut running = 0;
+        let mut next_id = 0;
+        while running > 0 || !queue.is_empty() {
+            while running < limit
+                && let Some(task) = queue.pop_front()
+            {
+                let tx = sender.clone();
+                running += 1;
+                let id = next_id;
+                next_id += 1;
+                if let Some(env) = &task.env {
+                    let phase = if tf_bin.is_some() {
+                        "Reading state"
                     } else {
-                        format!("\n  {}", stderr.replace('\n', "\n  "))
+                        "Rendering"
                     };
-                    failures.push(format!("{module}:{environment}: {}{detail}", output.status));
-                    progress.fail(chunk_index * workers + index);
+                    progress.start(id, format!("{}:{env}", task.module), phase);
+                } else {
+                    progress.start(id, task.module.to_owned(), "Discovering");
+                }
+                scope.spawn(move || {
+                    let result = std::panic::catch_unwind(|| {
+                        checker.run(&task, |phase| {
+                            let _ = tx.send(Event::Phase(id, phase));
+                        })
+                    })
+                    .unwrap_or_else(|_| Err(miette::miette!("Check worker panicked")));
+                    let _ = tx.send(Event::Finished(id, task, result));
+                });
+            }
+            let wait = progress.draw(queue.len());
+            let (id, task, result) = match receiver.recv_timeout(wait) {
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(miette::miette!("Check workers disconnected"));
+                }
+                Ok(Event::Phase(id, phase)) => {
+                    progress.phase(id, phase);
+                    continue;
+                }
+                Ok(Event::Finished(id, task, result)) => (id, task, result),
+            };
+            running -= 1;
+            let label = progress.finish(id);
+            match result {
+                Ok(Outcome::Discovered(envs)) => {
+                    let Task { module, check, .. } = task;
+                    for env in check.environments.difference(&envs) {
+                        let label = format!("{module}:{env}");
+                        progress.result(&label, Status::Failed);
+                        failures.push(format!("{label}: Environment is not populated"));
+                    }
+                    for env in envs.into_iter().rev() {
+                        if check.all_environments || check.environments.contains(&env) {
+                            queue.push_front(Task {
+                                module,
+                                check,
+                                env: Some(env),
+                            });
+                        }
+                    }
+                }
+                Ok(Outcome::Checked(changes)) => {
+                    if changes.is_empty() {
+                        progress.result(&label, Status::Passed);
+                    } else {
+                        progress.result(&label, Status::Changed(ChangeCounts::from_plan(&changes)));
+                        let target = if task.module == "." {
+                            &label[1..]
+                        } else {
+                            &label
+                        };
+                        report
+                            .as_mut()
+                            .expect("drift report")
+                            .changed
+                            .insert(format!("/{target}"), changes);
+                    }
                 }
                 Err(error) => {
-                    failures.push(format!("{module}:{environment}: {error}"));
-                    progress.fail(chunk_index * workers + index);
+                    progress.result(&label, Status::Failed);
+                    failures.push(format!("{label}: {error}"));
                 }
             }
         }
-    }
-
-    if let (Some(tf_bin), Some(report)) = (tf_bin, report.as_mut()) {
-        let worker_count = jobs.map_or(successful_checks.len(), NonZeroUsize::get);
-        let worker_count = worker_count.min(successful_checks.len());
-        let planner = TerraformPlanner {
-            logger: &Logger::silent(),
-            cue_bin,
-            tf_bin,
-            backend_override_value,
-            timeout,
-        };
-        let next = AtomicUsize::new(0);
-        thread::scope(|scope| -> Result<()> {
-            let (sender, receiver) = mpsc::channel();
-            let handles: Vec<_> = (0..worker_count)
-                .map(|_| {
-                    let sender = sender.clone();
-                    let next = &next;
-                    let successful_checks = &successful_checks;
-                    let checks = &checks;
-                    let planner = &planner;
-                    scope.spawn(move || {
-                        loop {
-                            let task_index = next.fetch_add(1, Ordering::Relaxed);
-                            let Some(&check_index) = successful_checks.get(task_index) else {
-                                break;
-                            };
-                            let (_, workspace, environment) = &checks[check_index];
-                            let result = planner
-                                .plan(workspace, environment)
-                                .map(|plan| plan.changes);
-                            if sender.send((check_index, result)).is_err() {
-                                break;
-                            }
-                        }
-                    })
-                })
-                .collect();
-            drop(sender);
-
-            let mut completed = 0;
-            while completed < successful_checks.len() {
-                let Ok((index, result)) = receiver.recv() else {
-                    break;
-                };
-                completed += 1;
-                let (module, _, environment) = &checks[index];
-                match result {
-                    Ok(changes) if changes.is_empty() => progress.succeed(index),
-                    Ok(changes) => {
-                        progress.changed(index, &changes);
-                        let module = if *module == "." { "" } else { module };
-                        report
-                            .changed
-                            .insert(format!("/{module}:{environment}"), changes);
-                    }
-                    Err(error) => {
-                        failures.push(format!("{module}:{environment}: {error}"));
-                        progress.fail(index);
-                    }
-                }
-            }
-
-            for handle in handles {
-                handle
-                    .join()
-                    .map_err(|_| miette::miette!("Terraform plan worker panicked"))?;
-            }
-            if completed != successful_checks.len() {
-                return Err(miette::miette!(
-                    "Terraform plan worker stopped unexpectedly"
-                ));
-            }
-            Ok(())
-        })?;
-    }
-
-    progress.print_results();
+        Ok(())
+    })?;
+    progress.close(verbose);
 
     failures.sort();
     if let Some(mut report) = report {

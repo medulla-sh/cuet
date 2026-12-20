@@ -107,7 +107,9 @@ outside Terraform. Drift checks require OpenTofu/Terraform, backend access, and
 any credentials needed to refresh providers and remote state. They may
 initialize generated working directories, download providers, refresh remote
 objects, and lock state. Plans run concurrently without printing their output.
-Pass `--jobs COUNT` to limit the number of active plans. Without positional
+Pass `--jobs COUNT` to share a concurrency limit across environment discovery,
+CUE rendering, and planning. The default is the available CPU parallelism.
+The same limit applies to checks without `--drift`. Without positional
 targets, `modules check` checks every populated environment in the workspace.
 To limit the check, pass module paths or `MODULE:ENV` pairs:
 

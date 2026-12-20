@@ -111,8 +111,10 @@ cuet modules check --drift
 
 Drift checks require OpenTofu/Terraform, backend access, and any credentials
 needed to refresh providers and remote state. They may initialize generated
-working directories, download providers, and lock state. Plans run concurrently
-and their output is suppressed; use `--jobs COUNT` to limit concurrency.
+working directories, download providers, and lock state. Plan output is
+suppressed. Use `--jobs COUNT` to limit concurrent work across environment
+discovery, CUE rendering, and planning. The default is the available CPU
+parallelism. `--verbose` shows elapsed time and cumulative worker time by phase.
 The report lists failures separately from targets with proposed changes and
 prints a `cuet modules apply` command for the changed targets. Use `--verbose`
 to see individual actions.

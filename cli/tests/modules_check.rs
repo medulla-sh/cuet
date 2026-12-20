@@ -92,7 +92,7 @@ fn test_modules_check_keeps_result_when_stderr_is_a_terminal() {
         .unwrap();
     // Keep the slave open while reading, since closing it can discard unread output.
     let end_marker = "end-of-check-output";
-    writeln!(slave, "{end_marker}").unwrap();
+    writeln!(slave, "\n{end_marker}").unwrap();
     let lines: Vec<_> = BufReader::new(master)
         .lines()
         .map(Result::unwrap)
@@ -101,10 +101,15 @@ fn test_modules_check_keeps_result_when_stderr_is_a_terminal() {
 
     assert!(output.status.success());
     assert_eq!(output.stdout, b"" as &[u8]);
+    let transcript = lines.join("\n");
+    assert!(transcript.contains("Discovering"));
+    assert_eq!(transcript.matches("Checking module-0:dev").count(), 1);
+    assert!(transcript.contains("\x1b[?25l"));
+    assert!(transcript.contains("\x1b[?25h"));
     assert!(
         lines
             .iter()
-            .any(|line| line.contains("\x1b[32m✓\x1b[0m") && line.ends_with("module-0:dev")),
+            .any(|line| line.contains("\x1b[32m✓\x1b[0m Checking module-0:dev")),
         "{lines:?}"
     );
 }
@@ -143,16 +148,17 @@ esac
 
     assert!(!output.status.success());
     let stderr = String::from_utf8(output.stderr).unwrap();
-    let rows: Vec<_> = stderr
+    let mut rows: Vec<_> = stderr
         .lines()
         .filter(|line| line.contains(" Checking "))
         .collect();
+    rows.sort_unstable();
     assert_eq!(
         rows,
         [
-            "PASS Checking module-0:dev",
             "CHANGED Checking module-1:dev (+1 -1 ~0)",
             "FAIL Checking module-2:dev",
+            "PASS Checking module-0:dev",
         ],
         "{stderr}"
     );
@@ -209,6 +215,8 @@ exit 12
             "modules",
             "check",
             "--drift",
+            "-j",
+            "3",
         ])
         .output()
         .unwrap();
@@ -227,6 +235,74 @@ exit 12
     }
     assert!(!stderr.contains('\r'));
     assert!(!stderr.contains("\u{1b}["));
+}
+
+#[test]
+fn test_one_job_finishes_each_target_before_discovering_the_next_module() {
+    for drift in [false, true] {
+        let (temp, root) = workspace(2);
+        let cue = temp.path().join("cue");
+        let tofu = temp.path().join("tofu");
+        write_executable(
+            &cue,
+            r#"#!/usr/bin/env bash
+# Record both discovery and rendering, including accidental duplicate exports.
+set -euo pipefail
+if [[ $* == *'["in"]'* ]]; then
+    echo "discover ${PWD##*/}" >> "$TRACE"
+    echo '["dev","prod"]'
+else
+    echo "render ${PWD##*/}" >> "$TRACE"
+fi
+"#,
+        );
+        write_executable(
+            &tofu,
+            r#"#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 == show ]]; then
+    echo "inspect ${PWD##*/}" >> "$TRACE"
+    echo '{"format_version":"1.2"}'
+fi
+"#,
+        );
+        let trace = temp.path().join("trace");
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_cuet"));
+        cmd.env("TRACE", &trace)
+            .arg("--workspace")
+            .arg(root)
+            .arg("--cue-path")
+            .arg(cue)
+            .arg("--tf-path")
+            .arg(tofu)
+            .args(["modules", "check", "-j", "1"]);
+        if drift {
+            cmd.arg("--drift");
+        }
+        let output = cmd.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let mut expected = Vec::new();
+        for i in 0..2 {
+            expected.push(format!("discover module-{i}"));
+            for env in ["dev", "prod"] {
+                expected.push(format!("render module-{i}"));
+                if drift {
+                    expected.push(format!("inspect {env}"));
+                }
+            }
+        }
+        assert_eq!(
+            fs::read_to_string(trace)
+                .unwrap()
+                .lines()
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
 }
 
 #[test]

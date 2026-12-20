@@ -253,6 +253,7 @@ pub fn run_tf_with_metadata(
         automatic_init_args,
         timeout,
         ExecutionIo::Inherit,
+        |_| {},
     )
 }
 
@@ -278,6 +279,15 @@ impl SavedPlan {
 
 impl TerraformPlanner<'_> {
     pub fn plan(&self, workspace: &Workspace, env: &str) -> Result<SavedPlan> {
+        self.plan_with_progress(workspace, env, |_| {})
+    }
+
+    pub fn plan_with_progress(
+        &self,
+        workspace: &Workspace,
+        env: &str,
+        phase: impl Fn(&'static str),
+    ) -> Result<SavedPlan> {
         let reconciliation =
             reconciliation::inspect(self.logger, workspace, self.tf_bin, env, self.timeout)?;
         let metadata = TerraformMetadata {
@@ -310,6 +320,7 @@ impl TerraformPlanner<'_> {
             &["-input=false"],
             self.timeout,
             ExecutionIo::Suppress,
+            &phase,
         )?;
         let status = match result {
             TerraformRunResult::Command(status) if matches!(status.code(), Some(0 | 2)) => status,
@@ -327,6 +338,7 @@ impl TerraformPlanner<'_> {
                 ));
             }
         };
+        phase("Inspecting plan");
         let output_dir = terraform_output_dir(workspace, env);
         let output = terraform::capture_in(
             self.logger,
@@ -394,7 +406,9 @@ fn run_tf_with_metadata_io(
     automatic_init_args: &[&str],
     timeout: Option<Duration>,
     io: ExecutionIo,
+    phase: impl Fn(&'static str),
 ) -> Result<TerraformRunResult> {
+    phase("Rendering");
     let (export_status, output_dir) = export_reconciled_terraform(
         logger,
         workspace,
@@ -413,6 +427,7 @@ fn run_tf_with_metadata_io(
         && command != "init"
         && !terraform::initialized(&output_dir, &args[..index])
     {
+        phase("Initializing");
         let mut command =
             terraform::init_command(tf_bin, &output_dir, &args[..index], automatic_init_args)?;
         configure_io(&mut command, io);
@@ -422,6 +437,7 @@ fn run_tf_with_metadata_io(
         }
     }
 
+    phase("Planning");
     let mut command = terraform::command(tf_bin, &output_dir, args);
     configure_io(&mut command, io);
     terraform::run_with_timeout(logger, &mut command, timeout).map(TerraformRunResult::Command)
