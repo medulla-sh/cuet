@@ -8,6 +8,26 @@ import (
 // Terraform can determine collection membership at plan time.
 #AccessIDs: [string & !="", ...string & !=""] | =~#"(?s)^\$\{.+\}$"#
 
+#ZeroTrustOrganizationData: {
+	in: {
+		name:      string & !=""
+		accountId: string & !=""
+	}
+	ref: "data.cloudflare_zero_trust_organization.\(in.name)"
+	out: data: cloudflare_zero_trust_organization: (in.name): account_id: in.accountId
+}
+
+#ZeroTrustIdentityProvidersData: {
+	in: {
+		name:      string & !=""
+		accountId: string & !=""
+	}
+	ref: "data.cloudflare_zero_trust_access_identity_providers.\(in.name)"
+	out: data: cloudflare_zero_trust_access_identity_providers: (in.name): {
+		account_id: in.accountId
+	}
+}
+
 // Restrict automatic grants to a specific email domain and login method.
 // A login method alone is sufficient only with explicit human approval.
 #AccessPolicy: {
