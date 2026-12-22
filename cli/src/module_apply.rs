@@ -190,7 +190,22 @@ set -euo pipefail
 module=$(cd ../.. && pwd)
 workspace=${module%/*}
 case $1 in
-    init) ;;
+    init)
+        [[ $(cat main.tf.json) == '{}' ]]
+        if [[ -f .terraform.lock.hcl ]]; then
+            [[ $* == 'init -input=false -lockfile=readonly' ]]
+            cp .terraform.lock.hcl installed
+        else
+            [[ $* == 'init -input=false' ]]
+        fi ;;
+    state)
+        [[ $2 == pull ]]
+        if ! cmp -s .terraform.lock.hcl installed; then
+            echo 'Error: Required plugins are not installed' >&2
+            exit 1
+        fi
+        touch inspected
+        printf '{"version":4}' ;;
     plan)
         [[ ! -f "$module/reject-plan" ]] || exit 1
         if [[ ${module##*/} == downstream && ! -f "$workspace/upstream/applied" ]]; then
@@ -230,6 +245,27 @@ esac
             ["upstream:dev", "downstream:dev"].map(|target| target.parse::<Target>().unwrap());
         let selected: Vec<ApplyTarget> = select_targets(root, root, &targets, &planner)?;
         apply_targets(&selected, &planner, approve)
+    }
+
+    #[test]
+    fn test_preflight_recovers_when_checkout_changes_locked_provider() -> Result<()> {
+        let temp = TestDirectory::new()?;
+        prepare(&temp)?;
+        let dir = temp.path().join("upstream/.cuet/dev");
+        fs::create_dir_all(dir.join(".terraform")).into_diagnostic()?;
+        fs::write(dir.join(".terraform/terraform.tfstate"), "").into_diagnostic()?;
+        fs::write(dir.join("main.tf.json"), "stale").into_diagnostic()?;
+        fs::write(dir.join("installed"), "7.44.0").into_diagnostic()?;
+        fs::write(dir.join(".terraform.lock.hcl"), "7.46.2").into_diagnostic()?;
+
+        run_fixture(temp.path(), |_| Ok(true))?;
+
+        assert!(dir.join("inspected").is_file());
+        assert_eq!(
+            fs::read_to_string(dir.join("installed")).into_diagnostic()?,
+            "7.46.2"
+        );
+        Ok(())
     }
 
     #[test]

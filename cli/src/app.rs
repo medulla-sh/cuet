@@ -213,7 +213,18 @@ fn run_terraform_target(
     let reconciliation = if command == Some("init") && desired_environments.contains(env) {
         None
     } else {
-        reconciliation::inspect(logger, workspace, &tf_bin, env, cli.timeout)?
+        reconciliation::inspect(logger, workspace, &tf_bin, env, cli.timeout, || {
+            if desired_environments.contains(env) {
+                crate::execution::refresh_provider_config(
+                    logger,
+                    workspace,
+                    env,
+                    cue_bin,
+                    backend_override_value,
+                )?;
+            }
+            Ok(())
+        })?
     };
     if !desired_environments.contains(env) && reconciliation.is_none() {
         reconciliation::remove_local(workspace, env)?;

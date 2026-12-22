@@ -288,8 +288,23 @@ impl TerraformPlanner<'_> {
         env: &str,
         phase: impl Fn(&'static str),
     ) -> Result<SavedPlan> {
-        let reconciliation =
-            reconciliation::inspect(self.logger, workspace, self.tf_bin, env, self.timeout)?;
+        let reconciliation = reconciliation::inspect(
+            self.logger,
+            workspace,
+            self.tf_bin,
+            env,
+            self.timeout,
+            || {
+                phase("Initializing");
+                refresh_provider_config(
+                    self.logger,
+                    workspace,
+                    env,
+                    self.cue_bin,
+                    self.backend_override_value,
+                )
+            },
+        )?;
         let metadata = TerraformMetadata {
             backend_override_value: self.backend_override_value,
             reconciliation: reconciliation.as_ref(),
@@ -425,7 +440,7 @@ fn run_tf_with_metadata_io(
     let timeout = terraform::timeout(args, timeout).map(CommandTimeout::new);
     if let Some((index, command)) = terraform::subcommand(args)
         && command != "init"
-        && !terraform::initialized(&output_dir, &args[..index])
+        && !terraform::initialized(&output_dir, &args[..index])?
     {
         phase("Initializing");
         let mut command =
@@ -466,6 +481,24 @@ fn export_reconciled_terraform(
 
 fn terraform_output_dir(workspace: &Workspace, env: &str) -> PathBuf {
     workspace.target_dir().join(OUTPUT_FOLDER_NAME).join(env)
+}
+
+// A different checkout may have updated the lockfile while main.tf.json
+// still pins the previously installed provider. Reconcile state after init.
+pub fn refresh_provider_config(
+    logger: &Logger,
+    workspace: &Workspace,
+    env: &str,
+    cue_bin: &Path,
+    backend_override_value: &str,
+) -> Result<()> {
+    let (status, _) = export_terraform(logger, workspace, env, cue_bin, backend_override_value)?;
+    if !status.success() {
+        return Err(miette::miette!(
+            "Failed to refresh configuration for '{env}': {status}"
+        ));
+    }
+    Ok(())
 }
 
 pub fn export_terraform(

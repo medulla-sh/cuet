@@ -1,6 +1,6 @@
 use crate::cli::{Env, parse_env};
 use crate::logger::Logger;
-use crate::terraform::{INIT_STATE_FILE, capture_in, read_timeout};
+use crate::terraform::{self, CommandTimeout, INIT_STATE_FILE, read_timeout};
 use crate::workspace::Workspace;
 use miette::{IntoDiagnostic, Result};
 use serde::{Deserialize, Serialize};
@@ -68,6 +68,7 @@ pub fn inspect<'a>(
     tf_bin: &Path,
     environment: &'a str,
     timeout: Option<Duration>,
+    refresh_config: impl FnOnce() -> Result<()>,
 ) -> Result<Option<Reconciliation<'a>>> {
     let directory = workspace.target_dir().join(".cuet").join(environment);
     if !directory.join(INIT_STATE_FILE).is_file() {
@@ -78,7 +79,8 @@ pub fn inspect<'a>(
         tf_bin,
         &directory,
         environment,
-        Some(read_timeout(timeout)),
+        CommandTimeout::new(read_timeout(timeout)),
+        refresh_config,
     )?;
     if !state.has_state {
         return Ok(None);
@@ -96,7 +98,7 @@ pub fn remove_if_empty(
     environment: &str,
     timeout: Option<Duration>,
 ) -> Result<()> {
-    if inspect(logger, workspace, tf_bin, environment, timeout)?.is_some() {
+    if inspect(logger, workspace, tf_bin, environment, timeout, || Ok(()))?.is_some() {
         return Ok(());
     }
     remove_local(workspace, environment)
@@ -153,9 +155,29 @@ fn inspect_state(
     tf_bin: &Path,
     directory: &Path,
     environment: &str,
-    timeout: Option<Duration>,
+    timeout: CommandTimeout,
+    refresh_config: impl FnOnce() -> Result<()>,
 ) -> Result<EnvironmentState> {
-    let state = capture_in(logger, tf_bin, directory, &["state", "pull"], timeout)?;
+    let pull = || {
+        let mut command = terraform::command(tf_bin, directory, ["state", "pull"]);
+        terraform::capture(logger, &mut command, Some(timeout))
+    };
+    let mut state = pull()?;
+    if !state.status.success()
+        && String::from_utf8_lossy(&state.stderr).contains("Required plugins are not installed")
+    {
+        refresh_config()?;
+        let mut command = terraform::init_command(tf_bin, directory, &[], &["-input=false"])?;
+        let init = terraform::capture(logger, &mut command, Some(timeout))?;
+        if !init.status.success() {
+            return Err(miette::miette!(
+                "Failed to initialize providers for '{environment}' ({}): {}",
+                init.status,
+                String::from_utf8_lossy(&init.stderr).trim()
+            ));
+        }
+        state = pull()?;
+    }
     if !state.status.success() {
         let stderr = String::from_utf8_lossy(&state.stderr);
         if state_missing(&stderr) {
@@ -396,6 +418,54 @@ mod tests {
     }
 
     #[test]
+    fn test_state_recovery_is_bounded_and_specific_to_provider_errors() -> Result<()> {
+        let temp = TestDirectory::new()?;
+        let workspace = temp.workspace()?;
+        let tf_bin = temp.path().join("tofu");
+        temp.write_executable(
+            &tf_bin,
+            r"#!/usr/bin/env bash
+set -euo pipefail
+case $1 in
+    state)
+        echo pull >> attempts
+        cat diagnostic >&2
+        exit 1 ;;
+    init)
+        echo init >> attempts
+        [[ $* == 'init -input=false' && ! -f incompatible ]] ;;
+esac
+",
+        )?;
+        for (env, diagnostic, expected) in [
+            ("denied", "Permission denied", "pull\n"),
+            (
+                "missing",
+                "Required plugins are not installed",
+                "pull\ninit\npull\n",
+            ),
+            (
+                "conflict",
+                "Required plugins are not installed",
+                "pull\ninit\n",
+            ),
+        ] {
+            let dir = initialize_environment(&workspace, env)?;
+            fs::write(dir.join("diagnostic"), diagnostic).into_diagnostic()?;
+            if env == "conflict" {
+                fs::write(dir.join("incompatible"), "").into_diagnostic()?;
+            }
+            let result = inspect(&Logger::silent(), &workspace, &tf_bin, env, None, || Ok(()));
+            assert!(result.is_err());
+            assert_eq!(
+                fs::read_to_string(dir.join("attempts")).into_diagnostic()?,
+                expected
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn test_inspect_reconciles_only_selected_environment() -> Result<()> {
         let temp = TestDirectory::new()?;
         let workspace = temp.workspace()?;
@@ -421,13 +491,20 @@ fi
             initialize_environment(&workspace, environment)?;
         }
 
-        let reconciliation = inspect(&Logger::new(false), &workspace, &tf_bin, "legacy", None)?
-            .expect("legacy should have state");
-        let output_reconciliation =
-            inspect(&Logger::new(false), &workspace, &tf_bin, "outputs", None)?
-                .expect("outputs should count as state");
-        let absent = inspect(&Logger::new(false), &workspace, &tf_bin, "absent", None)?;
-        let empty = inspect(&Logger::new(false), &workspace, &tf_bin, "empty", None)?;
+        let read = |env| {
+            inspect(
+                &Logger::new(false),
+                &workspace,
+                &tf_bin,
+                env,
+                None,
+                || unreachable!(),
+            )
+        };
+        let reconciliation = read("legacy")?.expect("legacy should have state");
+        let output_reconciliation = read("outputs")?.expect("outputs should count as state");
+        let absent = read("absent")?;
+        let empty = read("empty")?;
         let malformed =
             remove_if_empty(&Logger::new(false), &workspace, &tf_bin, "malformed", None);
 

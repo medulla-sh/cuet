@@ -60,10 +60,15 @@ pub fn init_command(
         .try_clone_to_owned()
         .into_diagnostic()?;
     let mut process = command(tf_bin, output_dir, global_args);
-    process
-        .arg("init")
-        .args(additional_args)
-        .stdout(Stdio::from(stderr));
+    process.arg("init").args(additional_args);
+    if working_dir(output_dir, global_args)
+        .join(".terraform.lock.hcl")
+        .try_exists()
+        .into_diagnostic()?
+    {
+        process.arg("-lockfile=readonly");
+    }
+    process.stdout(Stdio::from(stderr));
     Ok(process)
 }
 
@@ -101,14 +106,38 @@ fn reads_remote_state(args: &[String]) -> bool {
     }
 }
 
-pub fn initialized(output_dir: &Path, global_args: &[String]) -> bool {
+pub fn initialized(output_dir: &Path, global_args: &[String]) -> Result<bool> {
+    let dir = working_dir(output_dir, global_args);
+    if !dir.join(INIT_STATE_FILE).is_file() {
+        return Ok(false);
+    }
+    // State pull can succeed without a lockfile. Provider-free modules
+    // legitimately have none, even after a successful init.
+    let config = dir.join("main.tf.json");
+    if dir
+        .join(".terraform.lock.hcl")
+        .try_exists()
+        .into_diagnostic()?
+        || !config.is_file()
+    {
+        return Ok(true);
+    }
+    let config: serde_json::Value =
+        serde_json::from_reader(std::fs::File::open(config).into_diagnostic()?)
+            .into_diagnostic()?;
+    Ok(config["terraform"]["required_providers"]
+        .as_object()
+        .is_none_or(serde_json::Map::is_empty))
+}
+
+fn working_dir(output_dir: &Path, global_args: &[String]) -> std::path::PathBuf {
     if let Some(path) = global_args
         .iter()
         .find_map(|argument| argument.strip_prefix("-chdir="))
     {
-        return output_dir.join(path).join(INIT_STATE_FILE).is_file();
+        return output_dir.join(path);
     }
-    output_dir.join(INIT_STATE_FILE).is_file()
+    output_dir.to_owned()
 }
 
 pub fn run_in(
@@ -144,12 +173,23 @@ pub fn capture_in(
     args: &[&str],
     timeout: Option<Duration>,
 ) -> Result<Output> {
-    let mut command = command(tf_bin, output_dir, args);
+    capture(
+        logger,
+        &mut command(tf_bin, output_dir, args),
+        timeout.map(CommandTimeout::new),
+    )
+}
+
+pub fn capture(
+    logger: &Logger,
+    command: &mut Command,
+    timeout: Option<CommandTimeout>,
+) -> Result<Output> {
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    output(logger, &mut command, timeout.map(CommandTimeout::new))
+    output(logger, command, timeout)
 }
 
 pub fn run(logger: &Logger, command: &mut Command) -> Result<ExitStatus> {
@@ -273,6 +313,28 @@ mod tests {
     use crate::logger::Logger;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn test_initialized_backend_requires_a_lock_only_for_providers() -> miette::Result<()> {
+        use miette::IntoDiagnostic;
+        let temp = tempfile::tempdir().into_diagnostic()?;
+        let dir = temp.path();
+        std::fs::create_dir(dir.join(".terraform")).into_diagnostic()?;
+        std::fs::write(dir.join(super::INIT_STATE_FILE), "").into_diagnostic()?;
+        let config = dir.join("main.tf.json");
+        std::fs::write(&config, "{}").into_diagnostic()?;
+        assert!(super::initialized(dir, &[])?);
+
+        std::fs::write(
+            &config,
+            r#"{"terraform":{"required_providers":{"google":{"version":"~> 7.0"}}}}"#,
+        )
+        .into_diagnostic()?;
+        assert!(!super::initialized(dir, &[])?);
+        std::fs::write(dir.join(".terraform.lock.hcl"), "").into_diagnostic()?;
+        assert!(super::initialized(dir, &[])?);
+        Ok(())
+    }
 
     #[test]
     fn test_terraform_timeout_defaults_remote_reads() {
