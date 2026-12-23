@@ -35,6 +35,8 @@ import (
 		"dataproc.googleapis.com" |
 		"datastore.googleapis.com" |
 		"dns.googleapis.com" |
+		"drive.googleapis.com" |
+		"drivemcp.googleapis.com" |
 		"essentialcontacts.googleapis.com" |
 		"firestore.googleapis.com" |
 		"gkeconnect.googleapis.com" |
