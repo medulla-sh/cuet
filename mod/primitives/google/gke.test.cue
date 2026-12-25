@@ -3,6 +3,43 @@
 package google
 
 #GkeKubernetesServiceAccountPrincipalTests: {
+	"shared-project": {
+		let first = #GkeKubernetesServiceAccountPrincipal & {
+			in: {namespace: "metrics", serviceAccount: "reader", project: name: "internal"}
+		}
+		let second = #GkeKubernetesServiceAccountPrincipal & {
+			in: {namespace: "alerts", serviceAccount: "writer", project: name: "internal"}
+		}
+		let combined = {first.out, second.out}
+
+		assert: combined != _|_
+		assert: combined.data.google_project == {internal: {}}
+		assert: first.val != second.val
+	}
+
+	"enclosing-environment": {
+		let principal = #GkeKubernetesServiceAccountPrincipal & {
+			in: {namespace: "metrics", serviceAccount: "reader"}
+		}
+		let combined = {principal.out, #envName: "dev"}
+
+		assert: combined.data.google_project.dev == {}
+	}
+
+	"explicit-project": {
+		let principal = #GkeKubernetesServiceAccountPrincipal & {
+			in: {
+				namespace:      "metrics"
+				serviceAccount: "reader"
+				project:        {name: "source", id: "oakmont-dev"}
+			}
+			out: #envName: "internal"
+		}
+
+		assert: principal.out.data.google_project.source.project_id == "oakmont-dev"
+		assert: principal.val == "principal://iam.googleapis.com/projects/${data.google_project.source.number}/locations/global/workloadIdentityPools/oakmont-dev.svc.id.goog/subject/ns/metrics/sa/reader"
+	}
+
 	"current-environment": {
 		input: #GkeKubernetesServiceAccountPrincipal & {
 			"in": {

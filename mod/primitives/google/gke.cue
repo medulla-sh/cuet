@@ -175,30 +175,33 @@ import (
 		project: _ | *{}
 	}
 
-	val: out.#val
-
-	out: this=T.#TerraformInput & {
-		let projectDataName = [
+	let projectLookup = {
+		env: string
+		name: [
 			if in.name != _|_ {in.name},
 			if in.project.name != _|_ {in.project.name},
 			if in.project.id != _|_ {in.project.id},
-			this.#envName,
+			env,
 		][0]
-
-		let projectId = [
-			if in.project.id != _|_ {in.project.id},
-			"${data.google_project.\(projectDataName).project_id}",
-		][0]
-		let principal = #WorkloadIdentityPrincipal & {
-			"in": {
-				poolName: "projects/${data.google_project.\(projectDataName).number}/locations/global/workloadIdentityPools/\(projectId).svc.id.goog"
-				subject:  "ns/\(in.namespace)/sa/\(in.serviceAccount)"
-			}
+	}
+	let projectDataName = (projectLookup & {env: out.#envName}).name
+	let projectId = [
+		if in.project.id != _|_ {in.project.id},
+		"${data.google_project.\(projectDataName).project_id}",
+	][0]
+	let principal = #WorkloadIdentityPrincipal & {
+		"in": {
+			poolName: "projects/${data.google_project.\(projectDataName).number}/locations/global/workloadIdentityPools/\(projectId).svc.id.goog"
+			subject:  "ns/\(in.namespace)/sa/\(in.serviceAccount)"
 		}
+	}
 
-		#val: principal.val
+	val: principal.val
 
-		data: google_project: (projectDataName): {
+	out: this=T.#TerraformInput & {
+		// The enclosing Terraform input can supply #envName when out is embedded.
+		let dataName = (projectLookup & {env: this.#envName}).name
+		data: google_project: (dataName): {
 			if in.project.id != _|_ {
 				project_id: in.project.id
 			}
