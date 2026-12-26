@@ -15,6 +15,8 @@ let inbox = group & {
 		whoCanPostMessage:        "ALL_MEMBERS_CAN_POST"
 		enableCollaborativeInbox: true
 		allowExternalMembers:     false
+		whoCanModerateContent:    "OWNERS_AND_MANAGERS"
+		whoCanModerateMembers:    "OWNERS_ONLY"
 	}
 }
 let settings = inbox.out.resource.googleworkspace_group_settings.team
@@ -26,5 +28,8 @@ groupSettingsResult: [
 	(settings.who_can_post_message == inbox.in.whoCanPostMessage) & true,
 	(settings.enable_collaborative_inbox == true) & true,
 	(settings.allow_external_members == false) & true,
+	(settings.who_can_moderate_members == "OWNERS_ONLY") & true,
+	(settings.who_can_moderate_content == "OWNERS_AND_MANAGERS") & true,
+	(closedGroup.out.resource.googleworkspace_group_settings.team.who_can_moderate_members == _|_) & true,
 	(closedGroup.out.resource.googleworkspace_group_settings.team.allow_external_members == _|_) & true,
 ]
