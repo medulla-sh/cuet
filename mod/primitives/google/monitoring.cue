@@ -37,6 +37,8 @@ import T "github.com/medulla-sh/cuet"
 			display_name: in.name
 			type:         "slack"
 			labels: channel_name: in.channelName
+			// Cloud Monitoring adds the output-only workspace name on read.
+			lifecycle: ignore_changes: [#"labels["team"]"#]
 			sensitive_labels: [{
 				auth_token_wo:         in.authToken
 				auth_token_wo_version: in.tokenVersion

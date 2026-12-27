@@ -26,6 +26,7 @@ let existing = #MonitoringNotificationChannel & {
 }
 let repeat = (policy & {in: {notifyOnClose: true, renotifySeconds: 1800}}).out.resource.google_monitoring_alert_policy.missing.alert_strategy[0]
 monitoringResult: [
+	(slack.out.resource.google_monitoring_notification_channel.ops.lifecycle.ignore_changes == [#"labels["team"]"#]) & true,
 	(alert.severity == _|_) & true,
 	(alert.documentation == _|_) & true,
 	(rendered.severity == annotated.in.severity) & true,
