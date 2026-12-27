@@ -69,6 +69,8 @@ import T "github.com/medulla-sh/cuet"
 		name:                    string & !=""
 		projectId:               string & !=""
 		displayName:             string & !=""
+		severity?:               "CRITICAL" | "ERROR" | "WARNING"
+		documentation?:          =~"\\S"
 		query:                   =~"\\S"
 		durationSeconds:         int & >=0
 		disableMetricValidation: bool
@@ -84,6 +86,13 @@ import T "github.com/medulla-sh/cuet"
 			display_name:          in.displayName
 			combiner:              "OR"
 			notification_channels: in.channels
+			if in.severity != _|_ {severity: in.severity}
+			if in.documentation != _|_ {
+				documentation: [{
+					content:   in.documentation
+					mime_type: "text/markdown"
+				}]
+			}
 			if in.renotifySeconds != _|_ || in.notifyOnClose != _|_ {
 				alert_strategy: [{
 					if in.notifyOnClose != _|_ {
