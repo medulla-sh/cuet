@@ -81,7 +81,8 @@ import T "github.com/medulla-sh/cuet"
 
 		databases: [string & !=""]: {}
 		users: [string & !=""]: {
-			password: string
+			{password: string, serviceAccountEmail?: _|_} |
+				{serviceAccountEmail: string & !="", password?: _|_}
 		}
 	}
 
@@ -191,9 +192,16 @@ import T "github.com/medulla-sh/cuet"
 					#import: in.#import.users[name]
 				}
 
-				"name":   name
 				instance: "${\(instanceRef).name}"
-				password: user.password
+				if user.serviceAccountEmail == _|_ {
+					"name":   name
+					password: user.password
+				}
+				if user.serviceAccountEmail != _|_ {
+					// PostgreSQL IAM logins omit the service account domain suffix.
+					"name": "${trimsuffix(\"\(user.serviceAccountEmail)\", \".gserviceaccount.com\")}"
+					type:   "CLOUD_IAM_SERVICE_ACCOUNT"
+				}
 
 				if in.project != _|_ {
 					project: in.project

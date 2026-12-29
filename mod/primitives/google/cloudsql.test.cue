@@ -3,6 +3,24 @@
 package google
 
 #CloudSqlTests: {
+	"postgres service account login": {
+		input: #CloudSqlInstance & {
+			in: {
+				name:   "checks"
+				region: "us-west1"
+				engine: {type: "postgres", version: 18}
+				tier:   "db-f1-micro"
+				privateNetwork: id: "projects/example/global/networks/dev"
+				users: recorder: serviceAccountEmail: "${google_service_account.recorder.email}"
+			}
+		}
+		assert: input.out.resource.google_sql_user["checks-recorder"] == {
+			instance: "${google_sql_database_instance.checks.name}"
+			name:     #"${trimsuffix("${google_service_account.recorder.email}", ".gserviceaccount.com")}"#
+			type:     "CLOUD_IAM_SERVICE_ACCOUNT"
+		}
+		assert: (input & {in: users: recorder: password: "invalid"}) == _|_
+	}
 	"database flags": {
 		input: #CloudSqlInstance & {
 			in: {
