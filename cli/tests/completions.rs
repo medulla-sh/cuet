@@ -39,21 +39,26 @@ fn test_dynamic_completion_traverses_workspace_module_folders() {
         .current_dir(temp.path())
         .env("COMPLETE", "bash")
         .env_remove("_CLAP_IFS")
-        .env("_CLAP_COMPLETE_INDEX", "3")
-        .args(["--", "cuet", "tf", "-t", ""])
+        .env("_CLAP_COMPLETE_INDEX", "2")
+        .args(["--", "cuet", "tf", ""])
         .output()
         .unwrap();
 
     assert_success(&output);
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), "/infra/");
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .any(|line| line == "/infra/")
+    );
 
     for shell in ["bash", "elvish", "fish", "powershell"] {
         let output = Command::new(env!("CARGO_BIN_EXE_cuet"))
             .current_dir(temp.path())
             .env("COMPLETE", shell)
             .env_remove("_CLAP_IFS")
-            .env("_CLAP_COMPLETE_INDEX", "3")
-            .args(["--", "cuet", "tf", "-t", "/infra/"])
+            .env("_CLAP_COMPLETE_INDEX", "2")
+            .args(["--", "cuet", "tf", "/infra/"])
             .output()
             .unwrap();
 
@@ -95,8 +100,8 @@ fn test_zsh_dynamic_completion_marks_leaf_modules() {
         .current_dir(temp.path())
         .env("COMPLETE", "zsh")
         .env_remove("_CLAP_IFS")
-        .env("_CLAP_COMPLETE_INDEX", "3")
-        .args(["--", "cuet", "tf", "-t", "/infra/"])
+        .env("_CLAP_COMPLETE_INDEX", "2")
+        .args(["--", "cuet", "tf", "/infra/"])
         .output()
         .unwrap();
 
@@ -121,15 +126,17 @@ fn test_zsh_dynamic_completion_marks_modules_with_descendants() {
         .current_dir(temp.path())
         .env("COMPLETE", "zsh")
         .env_remove("_CLAP_IFS")
-        .env("_CLAP_COMPLETE_INDEX", "3")
-        .args(["--", "cuet", "tf", "-t", ""])
+        .env("_CLAP_COMPLETE_INDEX", "2")
+        .args(["--", "cuet", "tf", ""])
         .output()
         .unwrap();
 
     assert_success(&output);
-    assert_eq!(
-        String::from_utf8(output.stdout).unwrap(),
-        "__cuet_target_branch_module__\t/infra"
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .any(|line| line == "__cuet_target_branch_module__\t/infra")
     );
 }
 

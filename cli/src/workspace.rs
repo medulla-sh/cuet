@@ -42,10 +42,6 @@ impl Workspace {
         }
     }
 
-    pub fn resolve_current(current_dir: &Path, root_override: Option<&Path>) -> Result<Self> {
-        Self::resolve_path(current_dir, root_override, Path::new("."), false)
-    }
-
     pub fn resolve_workspace_relative(
         current_dir: &Path,
         root_override: Option<&Path>,

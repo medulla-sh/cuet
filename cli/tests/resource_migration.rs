@@ -71,7 +71,7 @@ esac
         .current_dir(&root)
         .arg("--cue-path")
         .arg(cue)
-        .args(["migrate", "--target", "/destination:dev", "plan"])
+        .args(["migrate", "/destination:dev", "plan"])
         .output()
         .unwrap();
 

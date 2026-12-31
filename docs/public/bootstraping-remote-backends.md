@@ -16,11 +16,11 @@ Use `--use-local-backend` to bootstrap safely.
 
 ```bash
 # 1) Local state bootstrap
-cuet --use-local-backend tf -t infra/backends:dev init
-cuet --use-local-backend tf -t infra/backends:dev apply
+cuet --use-local-backend tf infra/backends:dev init
+cuet --use-local-backend tf infra/backends:dev apply
 
 # 2) Switch to remote backend
-cuet tf -t infra/backends:dev init -migrate-state
+cuet tf infra/backends:dev init -migrate-state
 ```
 
 `--use-local-backend` makes `cuet` inject a local backend path (`local.tfstate`)

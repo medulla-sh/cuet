@@ -97,7 +97,7 @@ the current workspace with:
 
 ```bash
 cuet modules list
-cuet modules check
+cuet modules check --all
 ```
 
 `modules check` uses CUE to concretely export the generated Terraform
@@ -106,7 +106,7 @@ OpenTofu or cloud credentials. To also fail when an OpenTofu/Terraform plan
 reports unapplied configuration or infrastructure drift, run:
 
 ```bash
-cuet modules check --drift
+cuet modules check --all --drift
 ```
 
 Drift checks require OpenTofu/Terraform, backend access, and any credentials
@@ -119,7 +119,7 @@ The report lists failures separately from targets with proposed changes and
 prints a `cuet modules apply` command for the changed targets. Use `--verbose`
 to see individual actions.
 
-Pass one or more positional targets to check a subset of the workspace:
+Replace `--all` with one or more targets to check a subset of the workspace:
 
 ```bash
 cuet modules check --drift infra/neon:dev /infra/backend
@@ -140,7 +140,7 @@ asks for approval before each apply, and re-plans the remaining targets after
 an apply.
 
 ```bash
-cuet tf -t infra/neon:dev plan
+cuet tf infra/neon:dev plan
 ```
 
 This will:
@@ -151,7 +151,7 @@ This will:
 1. Run `tofu plan` after initialization succeeds.
 
 Every `cuet tf` command initializes the generated working directory when it
-does not contain OpenTofu backend metadata. Explicit `cuet tf init` commands
+does not contain OpenTofu backend metadata. Explicit `cuet tf . init` commands
 run only the requested initialization, so backend migration and reconfiguration
 options remain under your control.
 
@@ -161,7 +161,7 @@ installing missing providers. With `--timeout`, automatic initialization and
 the command that required it share the specified time limit:
 
 ```bash
-cuet --timeout 2m tf -t infra/neon:dev output -json
+cuet --timeout 2m tf infra/neon:dev output -json
 ```
 
 Other commands retain OpenTofu's defaults. CUE evaluation is not timed.
@@ -186,5 +186,5 @@ for Terraform and other executables under your control.
 To bootstrap a backend for a new environment, use local state first:
 
 ```bash
-cuet --use-local-backend tf -t infra/neon:dev init
+cuet --use-local-backend tf infra/neon:dev init
 ```

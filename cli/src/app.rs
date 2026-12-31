@@ -66,21 +66,17 @@ fn run_from(
         }
         Commands::Cue { target, command } => run_target_command(
             cli,
-            target.as_ref(),
+            target,
             TargetCommand::Cue(command),
             current_dir,
             output,
         ),
-        Commands::Tf { target, args } => run_target_command(
-            cli,
-            target.as_ref(),
-            TargetCommand::Tf(args),
-            current_dir,
-            output,
-        ),
+        Commands::Tf { target, args } => {
+            run_target_command(cli, target, TargetCommand::Tf(args), current_dir, output)
+        }
         Commands::Migrate { target, command } => run_target_command(
             cli,
-            target.as_ref(),
+            target,
             TargetCommand::Migrate(command),
             current_dir,
             output,
@@ -96,7 +92,7 @@ fn run_from(
 
 fn run_target_command(
     cli: &Cli,
-    target: Option<&Target>,
+    target: &Target,
     command: TargetCommand<'_>,
     current_dir: &std::path::Path,
     output: &mut impl Write,
@@ -106,12 +102,8 @@ fn run_target_command(
             .as_deref()
             .unwrap_or_else(|| std::path::Path::new(DEFAULT_CUE_BIN)),
     )?;
-    let workspace = if let Some(target) = target {
-        Workspace::resolve(current_dir, cli.workspace.as_deref(), &target.module)?
-    } else {
-        Workspace::resolve_current(current_dir, cli.workspace.as_deref())?
-    };
-    let target_environment = target.and_then(|target| target.environment.as_deref());
+    let workspace = Workspace::resolve(current_dir, cli.workspace.as_deref(), &target.module)?;
+    let target_environment = target.environment.as_deref();
     let backend_override_value = if cli.use_local_backend {
         LOCAL_BACKEND_OVERRIDE_VALUE
     } else {
@@ -307,11 +299,12 @@ fn run_modules(
             Ok(())
         }
         ModulesCommand::Check {
+            all,
             targets,
             drift,
             jobs,
         } => {
-            let selection = resolve_check_targets(&root, current_dir, targets)?;
+            let selection = resolve_check_targets(&root, current_dir, *all, targets)?;
             let cue_bin = resolve_tool(
                 cli.cue_path
                     .as_deref()
@@ -414,10 +407,11 @@ struct ModuleCheck {
 fn resolve_check_targets(
     root: &std::path::Path,
     current_dir: &std::path::Path,
+    all: bool,
     targets: &[Target],
 ) -> Result<Vec<(String, ModuleCheck)>> {
     let discovered;
-    let targets = if targets.is_empty() {
+    let targets = if all {
         discovered = discover_modules(root)?
             .into_iter()
             .map(|module| Target {
@@ -692,10 +686,10 @@ mod tests {
             timeout: None,
             use_local_backend: false,
             command: Commands::Migrate {
-                target: Some(Target {
+                target: Target {
                     module: ModuleTarget::WorkspaceRelative(PathBuf::from("new")),
                     environment: Some("prod".to_owned()),
-                }),
+                },
                 command,
             },
         }
@@ -841,10 +835,10 @@ esac
             timeout: None,
             use_local_backend: false,
             command: Commands::Tf {
-                target: Some(Target {
+                target: Target {
                     module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
                     environment: Some("global".to_owned()),
-                }),
+                },
                 args: vec!["apply".to_owned()],
             },
         };
@@ -905,10 +899,10 @@ if [[ $* == 'state pull' ]]; then printf '{{"version":4}}'; fi
             timeout: None,
             use_local_backend: false,
             command: Commands::Tf {
-                target: Some(Target {
+                target: Target {
                     module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
                     environment: Some("old".to_owned()),
-                }),
+                },
                 args: vec!["plan".to_owned()],
             },
         };
@@ -979,10 +973,10 @@ if [[ $* == 'state pull' ]]; then exit 99; fi
             timeout: None,
             use_local_backend: false,
             command: Commands::Tf {
-                target: Some(Target {
+                target: Target {
                     module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
                     environment: Some("global".to_owned()),
-                }),
+                },
                 args: vec!["init".to_owned(), "-reconfigure".to_owned()],
             },
         };
@@ -1060,10 +1054,10 @@ printf '%s' '{"moduleHistory":[],"resourceTransitions":[{"resourceType":"neon_pr
             timeout: None,
             use_local_backend: false,
             command: Commands::Migrate {
-                target: Some(Target {
+                target: Target {
                     module: ModuleTarget::WorkspaceRelative(PathBuf::from("service")),
                     environment: Some("dev".to_owned()),
-                }),
+                },
                 command: MigrationCommand::Inspect,
             },
         };
@@ -1315,6 +1309,7 @@ fi
             use_local_backend: false,
             command: Commands::Modules {
                 command: ModulesCommand::Check {
+                    all: true,
                     targets: Vec::new(),
                     drift: false,
                     jobs: None,
@@ -1363,6 +1358,7 @@ fi
         cli.cue_path = Some(cue_bin);
         cli.command = Commands::Modules {
             command: ModulesCommand::Check {
+                all: true,
                 targets: Vec::new(),
                 drift: false,
                 jobs: None,
@@ -1408,6 +1404,7 @@ esac
         cli.cue_path = Some(cue_bin);
         cli.command = Commands::Modules {
             command: ModulesCommand::Check {
+                all: false,
                 targets: [
                     "selected",
                     "/infra/selected:prod",
@@ -1435,6 +1432,7 @@ esac
 
         cli.command = Commands::Modules {
             command: ModulesCommand::Check {
+                all: false,
                 targets: vec!["selected:missing".parse().unwrap()],
                 drift: false,
                 jobs: None,
@@ -1455,6 +1453,7 @@ esac
         cli.use_local_backend = true;
         cli.command = Commands::Modules {
             command: ModulesCommand::Check {
+                all: true,
                 targets: Vec::new(),
                 drift: true,
                 jobs: None,
@@ -1516,6 +1515,7 @@ fi
             use_local_backend: false,
             command: Commands::Modules {
                 command: ModulesCommand::Check {
+                    all: true,
                     targets: Vec::new(),
                     drift: true,
                     jobs: None,
@@ -1664,6 +1664,7 @@ touch '{}'
         cli.tf_path = Some(tf_bin);
         cli.command = Commands::Modules {
             command: ModulesCommand::Check {
+                all: true,
                 targets: Vec::new(),
                 drift: true,
                 jobs: None,
@@ -1750,10 +1751,10 @@ cp "$2" '{}'
             timeout: None,
             use_local_backend: false,
             command: Commands::Migrate {
-                target: Some(Target {
+                target: Target {
                     module: ModuleTarget::WorkspaceRelative(PathBuf::from("to")),
                     environment: Some("prod".to_owned()),
-                }),
+                },
                 command: MigrationCommand::Plan { args: Vec::new() },
             },
         };

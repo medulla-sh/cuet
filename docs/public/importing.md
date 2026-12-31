@@ -39,4 +39,4 @@ import {
 
 - Imports are generated from resources, not data sources.
 - Keep import IDs environment-correct (`dev`, `staging`, `prod`).
-- Run `cuet ... tf plan` after import wiring to confirm state alignment.
+- Run `cuet tf . plan` in the module directory after import wiring to confirm state alignment.

@@ -37,7 +37,7 @@ infra: in: {
 ## Run the module
 
 ```bash
-cuet tf -t infra/neon:dev plan
+cuet tf infra/neon:dev plan
 ```
 
 `cuet` will:
@@ -49,7 +49,7 @@ cuet tf -t infra/neon:dev plan
 
 Cuet runs initialization only when the generated directory does not contain
 OpenTofu backend metadata. Initialization uses OpenTofu's default interactive
-behavior. If the backend needs migration or reconfiguration, run `cuet tf init`
+behavior. If the backend needs migration or reconfiguration, run `cuet tf infra/neon:dev init`
 explicitly with the appropriate OpenTofu options.
 
 The module target is relative to the current directory. Start it with `/` to
@@ -57,17 +57,18 @@ resolve it from the cuet workspace root, or set the exact workspace root with
 `-w`:
 
 ```bash
-cuet tf -t /infra/neon:dev plan
-cuet -w /path/to/workspace tf -t /infra/neon:dev plan
+cuet tf /infra/neon:dev plan
+cuet -w /path/to/workspace tf /infra/neon:dev plan
 ```
 
-The module and environment are independently optional. `-t :dev` selects `dev`
-in the current module. When the environment is omitted, `cuet` automatically
+`tf`, `cue`, and `migrate` require a target. Use `.` for the current module
+or `:dev` (equivalently `.:dev`) for its `dev` environment.
+When the environment is omitted, `cuet` automatically
 uses the only populated environment or prompts when several exist:
 
 ```bash
-cuet tf -t infra/neon plan
-cuet tf plan
+cuet tf infra/neon plan
+cuet tf . plan
 ```
 
 Non-interactive commands must provide `:ENV` when multiple populated
@@ -87,7 +88,7 @@ The command prints sorted, workspace-relative directories containing
 Validate every populated environment in every module with:
 
 ```bash
-cuet modules check
+cuet modules check --all
 ```
 
 The command asks CUE to concretely export the final
@@ -99,7 +100,7 @@ not run `cue vet` or OpenTofu/Terraform validation, initialization, or planning.
 To also fail when a normal OpenTofu/Terraform plan reports changes, run:
 
 ```bash
-cuet modules check --drift
+cuet modules check --all --drift
 ```
 
 Plan changes include both unapplied configuration and infrastructure changed
@@ -109,9 +110,8 @@ initialize generated working directories, download providers, refresh remote
 objects, and lock state. Plans run concurrently without printing their output.
 Pass `--jobs COUNT` to share a concurrency limit across environment discovery,
 CUE rendering, and planning. The default is the available CPU parallelism.
-The same limit applies to checks without `--drift`. Without positional
-targets, `modules check` checks every populated environment in the workspace.
-To limit the check, pass module paths or `MODULE:ENV` pairs:
+The same limit applies to checks without `--drift`. To limit the check,
+replace `--all` with module paths or `MODULE:ENV` pairs:
 
 ```bash
 cuet modules check --drift infra/neon:dev /infra/backend:global
@@ -124,14 +124,14 @@ directory and a path beginning with `/` resolves from the workspace root.
 
 ```bash
 # Inspect evaluated output for an environment
-cuet cue -t infra/neon:dev export
+cuet cue infra/neon:dev export
 
 # Read Terraform outputs after automatic initialization
-cuet tf -t infra/neon:dev output -json
+cuet tf infra/neon:dev output -json
 
 # Run with verbose logs
-cuet -v tf -t infra/neon:dev plan
+cuet -v tf infra/neon:dev plan
 
 # Override tool locations
-cuet --cue-path /path/to/cue --tf-path /path/to/tofu tf -t infra/neon:dev plan
+cuet --cue-path /path/to/cue --tf-path /path/to/tofu tf infra/neon:dev plan
 ```

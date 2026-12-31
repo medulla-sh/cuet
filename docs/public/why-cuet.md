@@ -25,7 +25,7 @@ composability and constraints on top.
 1. Define shared policy in a base infra config (environments, backend,
    providers).
 1. Compose primitives in app/module CUE files.
-1. Run `cuet ... tf <command>`.
+1. Run `cuet tf MODULE[:ENV] <command>`.
 1. `cuet` exports `main.tf.json` and forwards to `tofu`.
 
 You keep standard Terraform operations (`init`, `plan`, `apply`) today, while

@@ -84,7 +84,7 @@ esac
         .arg(cue)
         .arg("--tf-path")
         .arg(tofu)
-        .args(["modules", "check", "--drift", "-j", "2"])
+        .args(["modules", "check", "--all", "--drift", "-j", "2"])
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
@@ -122,7 +122,7 @@ fn provider_cache_preserves_explicit_settings_and_alternate_tools() {
             .arg(&cue)
             .arg("--tf-path")
             .arg(path)
-            .args(["tf", "-t", "/module-0:dev", "init"]);
+            .args(["tf", "/module-0:dev", "init"]);
         command
     };
     let cache = |command: &mut Command| {
@@ -247,7 +247,7 @@ esac
         .arg(cue)
         .arg("--tf-path")
         .arg(tofu)
-        .args(["modules", "check", "--drift"])
+        .args(["modules", "check", "--all", "--drift"])
         .output()
         .unwrap();
 
@@ -319,6 +319,7 @@ exit 12
             tofu.to_str().unwrap(),
             "modules",
             "check",
+            "--all",
             "--drift",
             "-j",
             "3",
@@ -380,7 +381,7 @@ fi
             .arg(cue)
             .arg("--tf-path")
             .arg(tofu)
-            .args(["modules", "check", "-j", "1"]);
+            .args(["modules", "check", "--all", "-j", "1"]);
         if drift {
             cmd.arg("--drift");
         }
@@ -461,6 +462,7 @@ sleep 0.05
             tofu.to_str().unwrap(),
             "modules",
             "check",
+            "--all",
             "--drift",
             "--jobs",
             "2",
