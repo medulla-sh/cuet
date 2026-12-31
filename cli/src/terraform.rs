@@ -16,7 +16,7 @@ use wait_timeout::ChildExt;
 
 pub const INIT_STATE_FILE: &str = ".terraform/terraform.tfstate";
 const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(30);
-const DEFAULT_INIT_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+const DEFAULT_INIT_TIMEOUT: Duration = Duration::from_mins(5);
 
 #[derive(Clone, Copy)]
 pub struct CommandTimeout {
