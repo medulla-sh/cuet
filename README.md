@@ -155,8 +155,10 @@ does not contain OpenTofu backend metadata. Explicit `cuet tf init` commands
 run only the requested initialization, so backend migration and reconfiguration
 options remain under your control.
 
-Remote-state reads time out after 30 seconds by default. Override the timeout
-for any OpenTofu command with `--timeout`:
+Automatic initialization has five minutes to download providers. Each
+remote-state read has its own 30-second timeout, including a retry after
+installing missing providers. With `--timeout`, automatic initialization and
+the command that required it share the specified time limit:
 
 ```bash
 cuet --timeout 2m tf -t infra/neon:dev output -json

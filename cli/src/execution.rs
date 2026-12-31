@@ -437,7 +437,7 @@ fn run_tf_with_metadata_io(
         return Ok(TerraformRunResult::Export(export_status));
     }
 
-    let timeout = terraform::timeout(args, timeout).map(CommandTimeout::new);
+    let timeouts = terraform::Timeouts::new(timeout);
     if let Some((index, command)) = terraform::subcommand(args)
         && command != "init"
         && !terraform::initialized(&output_dir, &args[..index])?
@@ -446,7 +446,8 @@ fn run_tf_with_metadata_io(
         let mut command =
             terraform::init_command(tf_bin, &output_dir, &args[..index], automatic_init_args)?;
         configure_io(&mut command, io);
-        let init_status = terraform::run_with_timeout(logger, &mut command, timeout)?;
+        let init_status =
+            terraform::run_with_timeout(logger, &mut command, Some(timeouts.automatic_init()))?;
         if !init_status.success() {
             return Ok(TerraformRunResult::Init(init_status));
         }
@@ -455,7 +456,8 @@ fn run_tf_with_metadata_io(
     phase("Planning");
     let mut command = terraform::command(tf_bin, &output_dir, args);
     configure_io(&mut command, io);
-    terraform::run_with_timeout(logger, &mut command, timeout).map(TerraformRunResult::Command)
+    terraform::run_with_timeout(logger, &mut command, timeouts.command(args))
+        .map(TerraformRunResult::Command)
 }
 
 fn export_reconciled_terraform(
@@ -814,9 +816,7 @@ mod tests {
     use crate::cli::CueCommand;
     use crate::logger::Logger;
     use crate::reconciliation::{HistoricalProvider, HistoricalResource, Reconciliation};
-    use crate::terraform::{
-        CommandTimeout, DEFAULT_READ_TIMEOUT, INIT_STATE_FILE, output, run_with_timeout, timeout,
-    };
+    use crate::terraform::{CommandTimeout, INIT_STATE_FILE, Timeouts, output, run_with_timeout};
     use crate::test_directory::TestDirectory;
     use miette::{IntoDiagnostic, Result};
     use std::ffi::OsStr;
@@ -957,7 +957,7 @@ mod tests {
     }
 
     #[test]
-    fn test_terraform_reads_default_to_thirty_seconds() {
+    fn test_terraform_reads_have_default_timeouts() {
         for args in [
             vec!["output".to_owned(), "-json".to_owned()],
             vec!["show".to_owned()],
@@ -967,7 +967,7 @@ mod tests {
             vec!["workspace".to_owned(), "list".to_owned()],
             vec!["workspace".to_owned(), "show".to_owned()],
         ] {
-            assert_eq!(timeout(&args, None), Some(DEFAULT_READ_TIMEOUT));
+            assert!(Timeouts::new(None).command(&args).is_some());
         }
     }
 
@@ -979,22 +979,8 @@ mod tests {
             vec!["apply".to_owned()],
             vec!["show".to_owned(), "saved.tfplan".to_owned()],
         ] {
-            assert_eq!(timeout(&args, None), None);
+            assert!(Timeouts::new(None).command(&args).is_none());
         }
-    }
-
-    #[test]
-    fn test_explicit_timeout_overrides_command_policy() {
-        let explicit = Duration::from_millis(275);
-
-        assert_eq!(
-            timeout(&["output".to_owned()], Some(explicit)),
-            Some(explicit)
-        );
-        assert_eq!(
-            timeout(&["apply".to_owned()], Some(explicit)),
-            Some(explicit)
-        );
     }
 
     #[test]
@@ -1239,11 +1225,12 @@ cp "$3" '{}'
             &tf_bin,
             "null",
             &["output".to_owned(), "-json".to_owned()],
-            Some(Duration::from_millis(25)),
+            // Allow the shell to record which command ran before it is killed.
+            Some(Duration::from_millis(500)),
         )
         .expect_err("automatic init should share the invocation timeout");
 
-        assert!(error.to_string().contains("timed out after 25ms"));
+        assert!(error.to_string().contains("timed out after 500ms"));
         assert_eq!(fs::read_to_string(tf_marker).into_diagnostic()?, "init\n");
         Ok(())
     }

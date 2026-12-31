@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 use wait_timeout::ChildExt;
 
 pub const INIT_STATE_FILE: &str = ".terraform/terraform.tfstate";
-pub const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(30);
+const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(30);
+const DEFAULT_INIT_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Clone, Copy)]
 pub struct CommandTimeout {
@@ -79,8 +80,36 @@ pub fn subcommand(args: &[String]) -> Option<(usize, &str)> {
         .map(|(index, argument)| (index, argument.as_str()))
 }
 
-pub fn timeout(args: &[String], explicit: Option<Duration>) -> Option<Duration> {
-    explicit.or_else(|| reads_remote_state(args).then_some(DEFAULT_READ_TIMEOUT))
+/// An explicit deadline spans automatic initialization and the requested
+/// command. Default timers start separately so downloads cannot exhaust a read.
+pub struct Timeouts {
+    explicit: Option<CommandTimeout>,
+}
+
+impl Timeouts {
+    pub fn new(explicit: Option<Duration>) -> Self {
+        Self {
+            explicit: explicit.map(CommandTimeout::new),
+        }
+    }
+
+    pub fn automatic_init(&self) -> CommandTimeout {
+        self.explicit
+            .unwrap_or_else(|| CommandTimeout::new(DEFAULT_INIT_TIMEOUT))
+    }
+
+    pub fn read(&self) -> CommandTimeout {
+        self.explicit
+            .unwrap_or_else(|| CommandTimeout::new(DEFAULT_READ_TIMEOUT))
+    }
+
+    pub fn command(&self, args: &[String]) -> Option<CommandTimeout> {
+        if reads_remote_state(args) {
+            Some(self.read())
+        } else {
+            self.explicit
+        }
+    }
 }
 
 pub fn read_timeout(explicit: Option<Duration>) -> Duration {
@@ -309,7 +338,7 @@ fn log_command(logger: &Logger, command: &Command) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CommandTimeout, output, run_with_timeout, timeout};
+    use super::{CommandTimeout, Timeouts, output, run_with_timeout};
     use crate::logger::Logger;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -337,15 +366,31 @@ mod tests {
     }
 
     #[test]
-    fn test_terraform_timeout_defaults_remote_reads() {
-        let expected = Duration::from_secs(30);
+    fn automatic_init_and_state_reads_have_separate_defaults() {
+        let timeouts = Timeouts::new(None);
+        let first = timeouts.read();
+        assert_eq!(first.duration, Duration::from_secs(30));
+        assert_eq!(timeouts.automatic_init().duration, Duration::from_secs(300));
+        let after_init = Instant::now();
+        let retry = timeouts.command(&["state".into(), "pull".into()]).unwrap();
+        assert!(retry.started >= after_init);
+        assert_eq!(retry.duration, first.duration);
+    }
 
-        assert_eq!(timeout(&["output".to_owned()], None), Some(expected));
-        assert_eq!(timeout(&["apply".to_owned()], None), None);
-        assert_eq!(
-            timeout(&["apply".to_owned()], Some(expected)),
-            Some(expected)
-        );
+    #[test]
+    fn explicit_deadline_is_shared_across_provider_recovery() {
+        let duration = Duration::from_secs(90);
+        let timeouts = Timeouts::new(Some(duration));
+        let first = timeouts.read();
+        for next in [
+            timeouts.automatic_init(),
+            timeouts.read(),
+            timeouts.command(&["output".into()]).unwrap(),
+            timeouts.command(&["apply".into()]).unwrap(),
+        ] {
+            assert_eq!(next.started, first.started);
+            assert_eq!(next.duration, duration);
+        }
     }
 
     #[test]

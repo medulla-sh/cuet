@@ -1,6 +1,6 @@
 use crate::cli::{Env, parse_env};
 use crate::logger::Logger;
-use crate::terraform::{self, CommandTimeout, INIT_STATE_FILE, read_timeout};
+use crate::terraform::{self, INIT_STATE_FILE, Timeouts};
 use crate::workspace::Workspace;
 use miette::{IntoDiagnostic, Result};
 use serde::{Deserialize, Serialize};
@@ -79,7 +79,7 @@ pub fn inspect<'a>(
         tf_bin,
         &directory,
         environment,
-        CommandTimeout::new(read_timeout(timeout)),
+        &Timeouts::new(timeout),
         refresh_config,
     )?;
     if !state.has_state {
@@ -155,12 +155,12 @@ fn inspect_state(
     tf_bin: &Path,
     directory: &Path,
     environment: &str,
-    timeout: CommandTimeout,
+    timeouts: &Timeouts,
     refresh_config: impl FnOnce() -> Result<()>,
 ) -> Result<EnvironmentState> {
     let pull = || {
         let mut command = terraform::command(tf_bin, directory, ["state", "pull"]);
-        terraform::capture(logger, &mut command, Some(timeout))
+        terraform::capture(logger, &mut command, Some(timeouts.read()))
     };
     let mut state = pull()?;
     if !state.status.success()
@@ -168,7 +168,7 @@ fn inspect_state(
     {
         refresh_config()?;
         let mut command = terraform::init_command(tf_bin, directory, &[], &["-input=false"])?;
-        let init = terraform::capture(logger, &mut command, Some(timeout))?;
+        let init = terraform::capture(logger, &mut command, Some(timeouts.automatic_init()))?;
         if !init.status.success() {
             return Err(miette::miette!(
                 "Failed to initialize providers for '{environment}' ({}): {}",

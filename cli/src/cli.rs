@@ -35,7 +35,7 @@ pub struct Cli {
     #[arg(long, value_hint = ValueHint::ExecutablePath)]
     pub tfmigrate_path: Option<PathBuf>,
 
-    /// Maximum duration for `OpenTofu` operations. Remote-state reads default to 30s.
+    /// Maximum duration for `OpenTofu` operations. Automatic init defaults to 5m and remote-state reads to 30s.
     #[arg(long, global = true, value_name = "DURATION", value_parser = humantime::parse_duration)]
     pub timeout: Option<Duration>,
 
