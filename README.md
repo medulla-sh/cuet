@@ -166,6 +166,23 @@ cuet --timeout 2m tf -t infra/neon:dev output -json
 
 Other commands retain OpenTofu's defaults. CUE evaluation is not timed.
 
+### Provider cache
+
+When running `tofu`, cuet shares downloaded providers across modules,
+environments and worktrees in `$XDG_CACHE_HOME/cuet/providers` (default
+`~/.cache/cuet/providers`). Each environment keeps its own dependency lock
+file, checksum verification and backend metadata. Existing installations
+stay in place.
+
+Set `TF_PLUGIN_CACHE_DIR` to choose a different cache. If you already use
+OpenTofu CLI configuration files, cuet leaves cache selection to OpenTofu.
+In that case, set `plugin_cache_dir` in your configuration or use the
+environment variable. Use an existing directory on a local filesystem
+that supports file locking for parallel initialization. cuet leaves caching
+for Terraform and other executables under your control.
+
+### Backend bootstrap
+
 To bootstrap a backend for a new environment, use local state first:
 
 ```bash

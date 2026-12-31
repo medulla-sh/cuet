@@ -761,6 +761,8 @@ pub fn run_tfmigrate(
             .map(str::to_owned)
             .ok_or_else(|| miette::miette!("TFMIGRATE_EXEC_PATH requires UTF-8 paths"))
     };
+    let mut command = Command::new(tfmigrate_bin);
+    terraform::configure_provider_cache(&mut command, tf_bin);
     let tf_bin = path_arg(tf_bin)?;
     let tf_argv = if let Some(source_dir) = source_dir {
         vec![
@@ -776,7 +778,6 @@ pub fn run_tfmigrate(
     let migration_file = output_dir.join(TFMIGRATE_FILE_NAME);
     let migration_file = std::fs::File::create(&migration_file).into_diagnostic()?;
     serde_json::to_writer_pretty(migration_file, migration).into_diagnostic()?;
-    let mut command = Command::new(tfmigrate_bin);
     command
         .current_dir(output_dir)
         .arg(operation)

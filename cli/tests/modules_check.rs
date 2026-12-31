@@ -53,6 +53,111 @@ fi
 }
 
 #[test]
+fn parallel_modules_share_provider_cache_and_keep_separate_working_directories() {
+    let (temp, root) = workspace(2);
+    let cue = temp.path().join("cue");
+    write_cue(&cue);
+    let tofu = temp.path().join("tofu");
+    write_executable(
+        &tofu,
+        r#"#!/bin/sh
+set -eu
+case "$1" in
+    init)
+        test -d "$TF_PLUGIN_CACHE_DIR"
+        printf '%s' "$TF_PLUGIN_CACHE_DIR" > cache-path ;;
+    show) echo '{"format_version":"1.2"}' ;;
+esac
+"#,
+    );
+    let cache = temp.path().join("cache");
+    let output = Command::new(env!("CARGO_BIN_EXE_cuet"))
+        .env("HOME", temp.path())
+        .env("XDG_CACHE_HOME", &cache)
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("TF_PLUGIN_CACHE_DIR")
+        .env_remove("TF_CLI_CONFIG_FILE")
+        .env_remove("TERRAFORM_CONFIG")
+        .arg("--workspace")
+        .arg(&root)
+        .arg("--cue-path")
+        .arg(cue)
+        .arg("--tf-path")
+        .arg(tofu)
+        .args(["modules", "check", "--drift", "-j", "2"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    for module in ["module-0", "module-1"] {
+        let path = root.join(module).join(".cuet/dev/cache-path");
+        assert_eq!(
+            fs::read_to_string(path).unwrap(),
+            cache.join("cuet/providers").to_str().unwrap()
+        );
+    }
+}
+
+#[test]
+fn provider_cache_preserves_explicit_settings_and_alternate_tools() {
+    let (temp, root) = workspace(1);
+    let cue = temp.path().join("cue");
+    write_cue(&cue);
+    let run = |tool: &str| {
+        let path = temp.path().join(tool);
+        write_executable(
+            &path,
+            "#!/bin/sh\nprintf '%s' \"${TF_PLUGIN_CACHE_DIR-unset}\"\n",
+        );
+        let mut command = Command::new(env!("CARGO_BIN_EXE_cuet"));
+        command
+            .env("HOME", temp.path())
+            .env_remove("XDG_CACHE_HOME")
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("TF_PLUGIN_CACHE_DIR")
+            .env_remove("TF_CLI_CONFIG_FILE")
+            .env_remove("TERRAFORM_CONFIG")
+            .arg("--workspace")
+            .arg(&root)
+            .arg("--cue-path")
+            .arg(&cue)
+            .arg("--tf-path")
+            .arg(path)
+            .args(["tf", "-t", "/module-0:dev", "init"]);
+        command
+    };
+    let cache = |command: &mut Command| {
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert_eq!(cache(&mut run("terraform")), "unset");
+    assert_eq!(
+        cache(run("tofu").env("TF_PLUGIN_CACHE_DIR", "/custom")),
+        "/custom"
+    );
+    assert_eq!(
+        cache(run("tofu").env("TF_CLI_CONFIG_FILE", "/custom.rc")),
+        "unset"
+    );
+    assert_eq!(
+        cache(run("tofu").env("XDG_CONFIG_HOME", "relative")),
+        "unset"
+    );
+    fs::create_dir_all(temp.path().join(".config/opentofu")).unwrap();
+    for file in [
+        ".tofurc",
+        ".config/opentofu/tofurc",
+        ".config/opentofu/cache.tfrc",
+    ] {
+        let path = temp.path().join(file);
+        fs::write(&path, "plugin_cache_dir = \"/custom\"").unwrap();
+        assert_eq!(cache(&mut run("tofu")), "unset", "{file}");
+        fs::remove_file(path).unwrap();
+    }
+    assert!(!temp.path().join(".cache").exists());
+}
+
+#[test]
 fn test_modules_check_keeps_result_when_stderr_is_a_terminal() {
     let (temp, root) = workspace(1);
     let cue = temp.path().join("cue");

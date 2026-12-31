@@ -2,11 +2,14 @@ use crate::logger::Logger;
 use miette::{IntoDiagnostic, Result};
 use std::borrow::Cow;
 use std::ffi::OsStr;
+use std::fs;
 use std::io::{self, Read};
 use std::os::fd::AsFd;
+use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::sync::LazyLock;
 use std::thread;
 use std::time::{Duration, Instant};
 use wait_timeout::ChildExt;
@@ -34,12 +37,80 @@ impl CommandTimeout {
     }
 }
 
+// Only OpenTofu locks the shared cache during concurrent provider installs.
+// Leave alternate executables and their cache policies under user control.
+pub fn configure_provider_cache(command: &mut Command, tf_bin: &Path) {
+    static CACHE: LazyLock<Option<PathBuf>> = LazyLock::new(default_provider_cache);
+    if tf_bin.file_name() == Some(OsStr::new("tofu"))
+        && let Some(path) = CACHE.as_ref()
+    {
+        command.env("TF_PLUGIN_CACHE_DIR", path);
+    }
+}
+
+fn default_provider_cache() -> Option<PathBuf> {
+    // Environment settings override CLI files. Defer to OpenTofu whenever
+    // the user supplies configuration rather than parsing HCL ourselves.
+    if [
+        "TF_PLUGIN_CACHE_DIR",
+        "TF_CLI_CONFIG_FILE",
+        "TERRAFORM_CONFIG",
+    ]
+    .iter()
+    .any(|key| std::env::var_os(key).is_some())
+    {
+        return None;
+    }
+    let home = std::env::home_dir().filter(|path| path.is_absolute())?;
+    let xdg = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(|| home.join(".config"), PathBuf::from)
+        .join("opentofu");
+    // OpenTofu can resolve relative paths from each module's working directory.
+    if !xdg.is_absolute() {
+        return None;
+    }
+    if home.join(".tofurc").exists()
+        || home.join(".terraformrc").exists()
+        || xdg.join("tofurc").exists()
+    {
+        return None;
+    }
+    for dir in [home.join(".terraform.d"), xdg] {
+        let entries = match fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        };
+        for entry in entries {
+            let name = entry.ok()?.file_name();
+            let name = name.to_string_lossy();
+            if name.ends_with(".tfrc") || name.ends_with(".tfrc.json") {
+                return None;
+            }
+        }
+    }
+    let path = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home.join(".cache"))
+        .join("cuet/providers");
+    // A read-only home should still allow an ordinary module-local install.
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&path)
+        .ok()?;
+    Some(path)
+}
+
 pub fn command<I, S>(tf_bin: &Path, output_dir: &Path, args: I) -> Command
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
     let mut process = Command::new(tf_bin);
+    configure_provider_cache(&mut process, tf_bin);
     process
         .current_dir(output_dir)
         .args(args)
